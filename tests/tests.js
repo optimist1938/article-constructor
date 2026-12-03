@@ -146,6 +146,25 @@ const tests = {
     await drag($('.ritem[data-sid="s2"]'), () => { const r = $('.ritem[data-sid="s1"]').getBoundingClientRect(); return { x: r.left + 20, y: r.bottom - 3 }; });
     eq(S().sections.map(x => x.id), ["s1", "s2"], "dragged below, it comes after");
   },
+  "subsections: add one, drag one in and out": async () => {
+    await fresh();
+    D.querySelector('.ritem[data-sid="s1"] .radd').click(); await frames();
+    const kid = S().sections[1];
+    eq([kid.kind, kid.sub], ["main", true], "a subsection is added under §1");
+    eq(D.querySelector(`.ritem[data-sid="${kid.id}"] .rlab`).textContent, "1.1", "numbered 1.1");
+    // Drag the appendix section under §1, pulled to the right: it becomes subsection 1.2.
+    await drag($('.ritem[data-sid="s2"]'), () => { const r = $(`.ritem[data-sid="${kid.id}"]`).getBoundingClientRect(); return { x: r.left + 120, y: r.bottom - 3 }; });
+    eq([claim("c") && S().sections.find(x => x.id === "s2").sub, S().sections.find(x => x.id === "s2").kind], [true, "main"], "s2 is now a subsection in the main text");
+    eq([...D.querySelectorAll(".ritem[data-sid] .rlab")].map(x => x.textContent), ["1", "1.1", "1.2"], "numbers 1, 1.1, 1.2");
+    // Dragged back to the left edge, below everything: a section again.
+    await drag($('.ritem[data-sid="s2"]'), () => { const r = $('.ritem[data-sid="s2"]').getBoundingClientRect(); return { x: r.left + 4, y: r.bottom - 3 }; });
+    assert(!S().sections.find(x => x.id === "s2").sub, "s2 is a section again");
+    eq([...D.querySelectorAll(".ritem[data-sid] .rlab")].map(x => x.textContent), ["1", "1.1", "2"], "numbers 1, 1.1, 2");
+    // Deleting §1 turns its subsection into a section.
+    await tick(350);   // right after a drag, a click is taken as the end of the drag
+    D.querySelector('.ritem[data-sid="s1"] .rdel').click(); await frames();
+    eq([...D.querySelectorAll(".ritem[data-sid] .rlab")].map(x => x.textContent), ["1", "2"], "its subsection became §1");
+  },
   "delete a section from the list, at once, and undo": async () => {
     await fresh();
     D.querySelector('.ritem[data-sid="s2"] .rdel').click(); await frames();

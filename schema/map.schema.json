@@ -28,6 +28,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 1, "description": "Unique within the map." },
         "kind": { "enum": ["main", "appendix", "parking"], "description": "main: numbered 1, 2, 3…; appendix: lettered A, B…; parking: ideas not yet placed." },
+        "sub": { "type": "boolean", "description": "A subsection of the nearest section above it (same kind) that is not one; numbered 3.1, 3.2…" },
         "title": { "type": "string" },
         "purpose": { "type": "string", "description": "The point of the section: what the reader should believe after it." },
         "purposeHtml": { "$ref": "#/$defs/richHtml" },

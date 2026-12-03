@@ -23,11 +23,23 @@ export function claimRef(S, id) {
   return null;
 }
 
-// Section label: main text 1, 2, 3…; appendix A, B, C…; parking lot P.
-export function labelOf(S, sec) {
-  if (sec.kind === "parking") return "P";
+// A subsection (`sub: true`) belongs to the nearest section above it, of the same kind, that is not a subsection.
+// One with no such section above it counts as a section.
+export function parentOf(S, sec) {
+  if (!sec.sub) return null;
   const same = S.sections.filter(x => x.kind === sec.kind);
-  const i = same.indexOf(sec);
+  for (let i = same.indexOf(sec) - 1; i >= 0; i--) if (!same[i].sub) return same[i];
+  return null;
+}
+export const kidsOf = (S, sec) => S.sections.filter(x => x.sub && parentOf(S, x) === sec);
+
+// Section label: main text 1, 2, 3…; appendix A, B, C…; parking lot P. Subsections: 3.1, 3.2…; A.1…; P.1…
+export function labelOf(S, sec) {
+  const p = parentOf(S, sec);
+  if (p) return labelOf(S, p) + "." + (kidsOf(S, p).indexOf(sec) + 1);
+  if (sec.kind === "parking") return "P";
+  const top = S.sections.filter(x => x.kind === sec.kind && !parentOf(S, x));
+  const i = top.indexOf(sec);
   return sec.kind === "main" ? String(i + 1) : String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : "");
 }
 

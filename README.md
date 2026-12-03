@@ -4,7 +4,7 @@ Show a research paper as a map of its argument: the claims it makes, the evidenc
 
 ![A reading map of "Attention Is All You Need" in the Sketch look](docs/screenshot.png)
 
-- The paper is a list of **sections**: main text (numbered), appendix (lettered) and a parking lot for ideas not yet placed. New claims start as *backed* (green). Drag a section in the list on the left to move it; hover a section there and click **×** to delete it (Undo brings it back); its number follows its place, and dropped under another heading it becomes that kind of section.
+- The paper is a list of **sections**: main text (numbered), appendix (lettered) and a parking lot for ideas not yet placed. New claims start as *backed* (green). Drag a section in the list on the left to move it; hover a section there and click **×** to delete it (Undo brings it back); click **+** there (or **+ Subsection** in the section's header) to add a **subsection**, numbered 3.1, 3.2…; drag a section to the right, under another, to make it a subsection, and back to the left to make it a section again. A section moves with its subsections, and deleting a section turns its subsections into sections; its number follows its place, and dropped under another heading it becomes that kind of section.
 - Each section holds **claim cards**, and every claim has a status:
   - **backed:** the evidence exists.
   - **shaky:** the evidence is weak or disputed.
@@ -81,7 +81,7 @@ A map is one JSON object, described by [`schema/map.schema.json`](schema/map.sch
   "mode": "reading",                 // plan | reading | review
   "title": "…", "thesis": "…",
   "sections": [{
-    "id": "s-model", "kind": "main", // main | appendix | parking
+    "id": "s-model", "kind": "main", // main | appendix | parking; "sub": true makes it a subsection of the section above
     "title": "The model", "purpose": "…",
     "claims": [{
       "id": "c-scale", "status": "shaky",          // backed | shaky | missing | question

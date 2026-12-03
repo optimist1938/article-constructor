@@ -3,7 +3,7 @@
 
 import { h, s, bubbleIcon, toast } from "./dom.js";
 import { store, act, undo } from "../state/store.js";
-import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid } from "../state/model.js";
+import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid, parentOf, kidsOf } from "../state/model.js";
 import { els, select, paintScope } from "./render.js";
 
 const scopeClaims = () => store.gapScope === "all" ? allClaims(store.S) : (secById(store.S, store.sel) || { claims: [] }).claims;
@@ -50,7 +50,7 @@ export function paintDial() {
         for (const k of STATUS) { if (!c[k]) continue; const e = b + (a1 - a0) * c[k] / n; g.append(s("path", { d: arc(C, C, r0, r1, b, e), fill: `var(--${k})`, opacity: on ? 1 : .78 })); b = e; }
       }
       if (on) g.append(s("path", { d: arc(C, C, r0 - 3, r1 + 3, a0 - .01, a1 + .01), fill: "none", stroke: "var(--ink)", "stroke-width": 1.6 }));
-      if (R.kind === "main") { const m = (a0 + a1) / 2; g.append(s("text", { x: C + 158 * Math.cos(m), y: C + 158 * Math.sin(m) + 3, "text-anchor": "middle", class: "ringlbl" }, labelOf(S, sec))); }
+      if (R.kind === "main" && !parentOf(S, sec)) { const m = (a0 + a1) / 2; g.append(s("text", { x: C + 158 * Math.cos(m), y: C + 158 * Math.sin(m) + 3, "text-anchor": "middle", class: "ringlbl" }, labelOf(S, sec))); }
       svg.append(g); a += span;
     }
   }
@@ -71,19 +71,23 @@ const mini = list => { const c = counts(list), n = list.length || 1; return h("s
 // Drag a section in the list to move it. Its number follows its new place; dropped under another heading
 // (Main text, Appendix, Parking lot) it becomes that kind of section.
 function railDrag(e, sec) {
-  if (e.button !== 0 || e.target.closest(".rdel")) return;
+  if (e.button !== 0 || e.target.closest(".rdel, .radd")) return;
   const item = e.currentTarget, y0 = e.clientY;
   let on = false, bar = null, drop = null;
-  const place = y => {
+  const place = (x, y) => {
     const heads = [...els.rail.querySelectorAll(".railgrp")];
     const head = heads.filter(x => x.getBoundingClientRect().top <= y).at(-1) || heads[0];
     const kind = head.dataset.kind;
     const items = [...els.rail.querySelectorAll(".ritem[data-sid]")].filter(x => x !== item && secById(store.S, x.dataset.sid).kind === kind);
     const before = items.find(x => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; });
     const ref = before || items.at(-1) || head, r = ref.getBoundingClientRect(), rr = els.rail.getBoundingClientRect();
-    bar.style.left = rr.left + 8 + "px"; bar.style.width = rr.width - 16 + "px";
+    // Pulled to the right, under a section: it becomes a subsection.
+    const above = before ? items[items.indexOf(before) - 1] : items.at(-1);
+    const asSub = !!above && x > rr.left + 70;
+    const left = rr.left + (asSub ? 44 : 8);
+    bar.style.left = left + "px"; bar.style.width = rr.right - 8 - left + "px";
     bar.style.top = (before ? r.top - 2 : r.bottom + 1) + "px";
-    return { kind, before: before && before.dataset.sid };
+    return { kind, before: before && before.dataset.sid, sub: asSub };
   };
   const move = m => {
     if (!on) {
@@ -92,40 +96,55 @@ function railDrag(e, sec) {
       bar = h("div", { class: "rail-bar" }); document.body.append(bar);
     }
     m.preventDefault();
-    drop = place(m.clientY);
+    drop = place(m.clientX, m.clientY);
   };
   const up = () => {
     removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
     if (!on) return;
     bar.remove(); item.classList.remove("dragging"); document.body.classList.remove("raildragging");
-    addEventListener("click", ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
-    if (drop) moveSection(sec, drop.kind, drop.before);
+    // Swallow the click that may follow the drag (none comes when it ends over another item, hence the time limit).
+    const eat = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => removeEventListener("click", eat, true), 300);
+    if (drop) moveSection(sec, drop.kind, drop.before, drop.sub);
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
 }
-// Delete a section straight away (Undo brings it back). Arrows from its claims into other sections go with it.
+// Add a subsection at the end of a section's subsections.
+export function addSubsection(sec) {
+  const S = store.S, id = uid(sec.kind[0]);
+  act(() => {
+    const last = kidsOf(S, sec).at(-1) || sec;
+    S.sections.splice(S.sections.indexOf(last) + 1, 0, { id, kind: sec.kind, sub: true, title: "New subsection", purpose: "", claims: [] });
+    store.sel = id; store.gapScope = "sec";
+  });
+  requestAnimationFrame(() => { const t = document.getElementById("stitle-" + id); t?.focus(); t?.select(); });
+}
+// Delete a section straight away (Undo brings it back). Arrows from its claims into other sections go with it;
+// its subsections become sections.
 export function deleteSection(sec) {
   const S = store.S;
   if (S.sections.length === 1) { toast("A map keeps at least one section"); return; }
   const idx = S.sections.indexOf(sec), name = (sec.kind === "main" ? "§" : "") + labelOf(S, sec) + " " + (sec.title || "Untitled");
   act(() => {
     const gone = new Set(sec.claims.map(c => c.id));
+    for (const k of kidsOf(S, sec)) delete k.sub;
     S.sections.splice(idx, 1);
     for (const x of allClaims(S)) x.from = (x.from || []).filter(id => !gone.has(id));
     if (store.sel === sec.id) store.sel = (S.sections[Math.max(0, idx - 1)] || S.sections[0])?.id;
   });
   toast(`Deleted ${name}`, "Undo", undo);
 }
-// Put a section before another (by id), or last among its kind when `before` is empty.
-export function moveSection(sec, kind, before) {
-  const S = store.S;
-  if (before === sec.id) return;
+// Put a section, with its subsections, before another (by id), or last among its kind when `before` is empty.
+// `sub` makes it a subsection of the section above its new place.
+export function moveSection(sec, kind, before, sub) {
+  const S = store.S, block = [sec, ...kidsOf(S, sec)];
+  if (block.some(x => x.id === before)) return;
   act(() => {
-    S.sections.splice(S.sections.indexOf(sec), 1);
-    sec.kind = kind;
+    for (const x of block) { S.sections.splice(S.sections.indexOf(x), 1); x.kind = kind; }
+    if (sub) sec.sub = true; else delete sec.sub;
     const b = before ? S.sections.findIndex(x => x.id === before) : -1;
     const last = S.sections.map(x => x.kind).lastIndexOf(kind);
-    S.sections.splice(b >= 0 ? b : last >= 0 ? last + 1 : S.sections.length, 0, sec);
+    S.sections.splice(b >= 0 ? b : last >= 0 ? last + 1 : S.sections.length, 0, ...block);
   });
 }
 export function paintRail() {
@@ -133,9 +152,11 @@ export function paintRail() {
   const groups = Object.keys(KINDS).map(kind => [
     h("div", { class: "railgrp", "data-kind": kind }, KINDS[kind], h("button", { onclick: () => addSection(kind), "aria-label": "Add a section to " + KINDS[kind] }, "+ add")),
     ...S.sections.filter(x => x.kind === kind).map(sec =>
-      h("button", { class: "ritem", "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Drag to move the section",
+      h("button", { class: "ritem" + (parentOf(S, sec) ? " sub" : ""), "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Drag to move the section",
           onclick: () => { store.gapScope = "sec"; select(sec.id); }, onpointerdown: e => railDrag(e, sec) },
         h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" }, sec.title || "Untitled"), mini(sec.claims),
+        parentOf(S, sec) ? h("span", {}) : h("span", { class: "radd", role: "button", "aria-label": "Add a subsection", title: "Add a subsection",
+          onclick: e => { e.stopPropagation(); addSubsection(sec); } }, "+"),
         h("span", { class: "rdel", role: "button", "aria-label": "Delete this section", title: "Delete this section",
           onclick: e => { e.stopPropagation(); deleteSection(sec); } }, "×")))]);
   const gen = h("button", { class: "ritem gen", "aria-current": String(store.gapScope === "all"), title: "All shaky, missing and open claims of the paper",

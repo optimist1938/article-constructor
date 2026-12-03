@@ -2,7 +2,7 @@
 
 import { h, toast, bubbleIcon } from "../ui/dom.js";
 import { store, act, changed, undo, snapshot, endTyping } from "../state/store.js";
-import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf } from "../state/model.js";
+import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf, parentOf } from "../state/model.js";
 import { richField, richOf, plainField } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
 import { mathField } from "../ui/math.js";
@@ -10,7 +10,7 @@ import { citeBlock, showTip, hideTip, hideRef } from "../refs/chips.js";
 import { sourceInput, mentionInput } from "../refs/suggest.js";
 import { startDrag, dragState } from "./drag.js";
 import { drawArrows, watchClaims } from "./arrows.js";
-import { deleteSection } from "../ui/panels.js";
+import { deleteSection, addSubsection } from "../ui/panels.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
 
 // Claims whose detail fields (where / what would fix it) are open for editing. View state, not saved.
@@ -52,6 +52,7 @@ export function paintMain(focusClaim) {
       h("div", { class: "smeta" }, kindSel,
         h("button", { class: "ibtn", onclick: () => move(-1), "aria-label": "Move section up" }, "↑"),
         h("button", { class: "ibtn", onclick: () => move(1), "aria-label": "Move section down" }, "↓"),
+        h("button", { class: "ibtn", title: "Add a subsection", onclick: () => addSubsection(parentOf(S, sec) || sec) }, "+ Subsection"),
         h("button", { class: "ibtn danger", onclick: () => deleteSection(sec) }, "Delete"))),
     h("div", { class: "purposebox" }, h("label", { onclick: () => purpose.focus() }, "Point"), purpose),
     linkbar, claims, hint,

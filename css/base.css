@@ -62,9 +62,15 @@ button{cursor:pointer}
 .rail{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:8px}
 .railgrp{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);padding:10px 8px 4px;display:flex;justify-content:space-between;align-items:center}
 .railgrp button{border:0;background:none;font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:0;text-transform:none;padding:2px 4px}
-.ritem{display:grid;grid-template-columns:34px minmax(0,1fr) 46px 14px;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px}
+.ritem{display:grid;grid-template-columns:40px minmax(0,1fr) 46px 14px 14px;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px}
 .ritem:hover{background:var(--wash)}
 .ritem.dragging{opacity:.45}
+.ritem.sub .rlab{padding-left:12px}
+.ritem.sub .rname{font-size:.95em}
+.radd{opacity:0;color:var(--accent);font-size:15px;line-height:1;text-align:center;cursor:pointer;transition:opacity .12s}
+.ritem:hover .radd{opacity:1}
+.ritem[aria-current="true"] .radd{color:inherit}
+@media (hover:none){.radd{opacity:.5}}
 .rdel{opacity:0;color:var(--ink-3);font-size:15px;line-height:1;text-align:center;cursor:pointer;transition:opacity .12s}
 .ritem:hover .rdel{opacity:1}
 .rdel:hover{color:var(--missing)}
