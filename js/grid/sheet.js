@@ -163,7 +163,7 @@ function commentBox(c) {
   });
   return { box, add };
 }
-// A mention tag: the paper's name, in the paper's group colour. Hover: the reference card, with links to the paper.
+// A mention tag: the paper's name, in its group colour if it has one. Hover: the reference card, with links to the paper.
 function mentionEl(r) {
   const el = h("span", { class: "mention", "data-src": r.src, "data-g": r.color || null, style: r.color ? `--g:var(--g-${r.color})` : null }, r.at);
   el._ref = r;

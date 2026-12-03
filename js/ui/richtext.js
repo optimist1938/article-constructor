@@ -64,10 +64,79 @@ export function richField({ id, cls, html, placeholder, label, snapKey, onchange
       snapshot(snapKey);
       onchange(cleanRich(el), el.innerText.replace(/\n+$/, ""));
     },
+    onbeforeinput: e => { if (e.inputType === "insertText" && e.data && leaveColour(el, e.data)) e.preventDefault(); },
     onkeydown: e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); document.execCommand("insertLineBreak"); } },
     onpaste: e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); } });
   el.innerHTML = html;
   return el;
+}
+
+// Does this element carry a text colour (kind "tc") or highlight ("hc"), the named one or any?
+function hasColour(el, kind, name) {
+  if (el.nodeType !== 1) return false;
+  const got = [...el.classList].map(c => /^(tc|hc)-([a-z]+)$/.exec(c)).filter(m => m && m[1] === kind).map(m => m[2]);
+  if (kind === "tc") got.push(colorName(el.getAttribute("color") || el.style.color, TC));
+  else got.push(colorName(el.style.backgroundColor, HC));
+  return got.some(g => g && (name ? g === name : g !== "ink"));
+}
+const coloured = el => hasColour(el, "tc") || hasColour(el, "hc");
+
+// Typing right after coloured text starts plain text: a colour covers only the text it was given.
+// Returns true when it put the text in itself (outside the colour), so the browser must not.
+function leaveColour(field, text) {
+  const sl = getSelection();
+  if (!sl.rangeCount || !sl.isCollapsed) return false;
+  let node = sl.anchorNode, off = sl.anchorOffset;
+  if (!field.contains(node)) return false;
+  if (node.nodeType === 1) {                       // caret between children: look at the child before it
+    if (!off) return false;
+    node = node.childNodes[off - 1];
+  } else if (off < node.length) return false;      // caret inside the text, not at its end
+  // The caret is at the end of `node`; climb while it is also at the end of each parent, keeping the outermost colour.
+  let outer = coloured(node) ? node : null;
+  for (let n = node; n.parentNode !== field && n.parentNode.lastChild === n; n = n.parentNode)
+    if (coloured(n.parentNode)) outer = n.parentNode;
+  if (!outer) return false;
+  let t = outer.nextSibling;
+  if (t && t.nodeType === 3) t.insertData(0, text);
+  else { t = document.createTextNode(text); outer.after(t); }
+  sl.collapse(t, text.length);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
+}
+
+// Take one colour off the selected text only: a coloured span that reaches past the selection is split there,
+// so the text before and after keeps its colour.
+function uncolour(kind, name) {
+  const sl = getSelection(); if (!sl.rangeCount || sl.isCollapsed) return;
+  const rg = sl.getRangeAt(0);
+  const c = rg.commonAncestorContainer, field = (c.nodeType === 1 ? c : c.parentElement).closest(".rich");
+  if (!field) return;
+  for (let n = c.nodeType === 1 ? c : c.parentElement; n && n !== field; n = n.parentElement) {
+    if (!hasColour(n, kind, name)) continue;
+    const cut = (from, to, place) => {
+      const r = document.createRange(); r.setStart(...from); r.setEnd(...to);
+      const frag = r.extractContents();
+      if (!frag.textContent) return;
+      const part = n.cloneNode(false); part.append(frag); n[place](part);
+    };
+    cut([n, 0], [rg.startContainer, rg.startOffset], "before");
+    cut([rg.endContainer, rg.endOffset], [n, n.childNodes.length], "after");
+  }
+  // Remember the selection by its text nodes, which survive unwrapping.
+  const texts = [], w = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (rg.intersectsNode(w.currentNode)) texts.push(w.currentNode);
+  const a = texts[0], z = texts.at(-1);
+  const ao = a === rg.startContainer ? rg.startOffset : 0, zo = z === rg.endContainer ? rg.endOffset : z?.length;
+  for (const el of [...field.querySelectorAll("*")].filter(el => rg.intersectsNode(el) && hasColour(el, kind, name))) {
+    el.classList.remove(kind + "-" + name);
+    if (kind === "tc") { el.removeAttribute("color"); el.style.color = ""; } else el.style.backgroundColor = "";
+    if (!el.getAttribute("style")) el.removeAttribute("style");
+    if (!el.classList.length) el.removeAttribute("class");
+    if ((el.tagName === "SPAN" || el.tagName === "FONT") && !el.attributes.length) el.replaceWith(...el.childNodes);
+  }
+  if (a) { const r = document.createRange(); r.setStart(a, ao); r.setEnd(z, zo); sl.removeAllRanges(); sl.addRange(r); }
+  field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 // A plain one-line or multi-line field with the same undo behaviour. Textareas grow with their text.
@@ -87,7 +156,7 @@ const fmtBar = h("div", { class: "fmtbar", role: "toolbar", "aria-label": "Forma
 {
   const btn = (label, title, run, extra = {}) => h("button", { type: "button", title, "aria-label": title, ...extra,
     onmousedown: e => e.preventDefault(),
-    onclick: () => { document.execCommand("styleWithCSS", false, false); run(); placeBar(); } }, label);
+    onclick: e => { document.execCommand("styleWithCSS", false, false); run(e.currentTarget); placeBar(); } }, label);
   const sep = () => h("span", { class: "sep" });
   fmtBar.append(
     btn(h("b", {}, "B"), "Bold (⌘B)", () => document.execCommand("bold"), { "data-cmd": "bold" }),
@@ -96,10 +165,10 @@ const fmtBar = h("div", { class: "fmtbar", role: "toolbar", "aria-label": "Forma
     btn(h("s", {}, "S"), "Strikethrough", () => document.execCommand("strikeThrough"), { "data-cmd": "strikeThrough" }),
     sep(),
     ...Object.keys(TC).map(k => btn(h("span", { class: "tcol", style: `color:var(${k === "ink" ? "--ink" : "--t-" + k})` }, "A"),
-      k === "ink" ? "Default text colour" : k[0].toUpperCase() + k.slice(1) + " text", () => document.execCommand("foreColor", false, TC[k]), { "data-tc": k })),
+      k === "ink" ? "Default text colour" : k[0].toUpperCase() + k.slice(1) + " text", b => b.getAttribute("aria-pressed") === "true" ? uncolour("tc", k) : document.execCommand("foreColor", false, TC[k]), { "data-tc": k })),
     sep(),
     ...Object.keys(HC).map(k => btn(h("span", { class: "sw", style: `background:var(--h-${k})` }),
-      k[0].toUpperCase() + k.slice(1) + " highlight", () => document.execCommand("backColor", false, HC[k]), { "data-hc": k })),
+      k[0].toUpperCase() + k.slice(1) + " highlight", b => b.getAttribute("aria-pressed") === "true" ? uncolour("hc", k) : document.execCommand("backColor", false, HC[k]), { "data-hc": k })),
     sep(),
     btn("⌫", "Clear formatting", () => {
       document.execCommand("removeFormat");

@@ -27,13 +27,10 @@ export async function lookupPaper(src) {
   quietAct(() => { for (const x of allClaims(store.S)) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src && !ev.meta) ev.meta = JSON.parse(JSON.stringify(meta)); });
 }
 
-// Group colours for papers. A colour belongs to the paper, not to one chip: colouring a paper colours it on every claim
-// and in every @mention, so papers of one colour read as a group. Stored as `color` on each evidence item and mention.
+// Group colours for reference chips. A colour belongs to the one chip it was given on: the same paper cited on another
+// claim, or mentioned in a comment, keeps its own colour. Stored as `color` on the evidence item.
 export const GROUPS = ["red", "orange", "yellow", "green", "teal", "blue", "violet", "pink"];
-export const colorOf = src => { for (const x of allClaims(store.S)) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src && ev.color) return ev.color; return ""; };
-function setColor(src, color) {
-  act(() => { for (const x of allClaims(store.S)) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src) { if (color) ev.color = color; else delete ev.color; } });
-}
+function setColor(ev, color) { act(() => { if (color) ev.color = color; else delete ev.color; }); }
 let palEl = null;
 function closePalette() { if (palEl) { palEl.remove(); palEl = null; removeEventListener("pointerdown", palAway, true); } }
 const palAway = e => { if (palEl && !palEl.contains(e.target)) closePalette(); };
@@ -42,8 +39,8 @@ function openPalette(anchor, ev) {
   const cur = ev.color || "";
   palEl = h("div", { class: "palette", role: "menu", "aria-label": "Group colour" },
     ...GROUPS.map(g => h("button", { class: "pal" + (g === cur ? " on" : ""), role: "menuitem", style: `--g:var(--g-${g})`, title: g[0].toUpperCase() + g.slice(1), "aria-label": g,
-      onclick: () => { closePalette(); setColor(ev.src, g); } })),
-    h("button", { class: "pal none" + (cur ? "" : " on"), role: "menuitem", title: "No colour", "aria-label": "No colour", onclick: () => { closePalette(); setColor(ev.src, ""); } }, "×"));
+      onclick: () => { closePalette(); setColor(ev, g); } })),
+    h("button", { class: "pal none" + (cur ? "" : " on"), role: "menuitem", title: "No colour", "aria-label": "No colour", onclick: () => { closePalette(); setColor(ev, ""); } }, "×"));
   document.body.append(palEl);
   const r = anchor.getBoundingClientRect(), W = palEl.offsetWidth;
   palEl.style.left = Math.max(8, Math.min(innerWidth - W - 8, r.left - 6)) + "px";
@@ -78,7 +75,7 @@ export function citeChip(c, ev, k) {
       title: "Drag beside another reference to share its line, between lines for a line of its own, or onto another claim to move it",
       onpointerdown: e => citeDrag(e, c, ev, chip) }, link,
     ev.note && h("span", { class: "cite-note" }, ev.note),
-    h("button", { class: "cite-edit cite-color", "aria-label": "Group colour", title: "Colour: group this paper with others",
+    h("button", { class: "cite-edit cite-color", "aria-label": "Group colour", title: "Colour: group this reference with others",
       onclick: e => openPalette(e.currentTarget, ev) }, h("i", {})),
     h("button", { class: "cite-edit", "aria-label": "Rename this source", title: "Rename (leave empty to show the paper title)",
       onclick: () => renameCite(c, ev, link) }, "✎"),

@@ -223,21 +223,48 @@ const tests = {
     field.blur(); field.innerHTML = '<span class="hc-green">Claim B</span>'; field.focus(); pick(); await frames();
     eq(pressed(), ["green"], "a stored highlight is marked too");
   },
-  "colour a paper as a group": async () => {
+  "a colour covers only its text and toggles off": async () => {
+    await fresh();
+    const field = D.getElementById("ct-b"), sl = W.getSelection();
+    const select = (node, a, z) => { const r = D.createRange(); r.setStart(node, a); r.setEnd(node, z); sl.empty(); sl.addRange(r); D.dispatchEvent(new W.Event("selectionchange")); };
+    field.focus();
+    // Clicking yellow twice leaves no yellow.
+    select(field.firstChild, 0, field.firstChild.length); await frames();
+    $('.fmtbar [data-hc="yellow"]').click(); await frames();
+    assert(claim("b").html.includes("hc-yellow"), "yellow applied");
+    $('.fmtbar [data-hc="yellow"]').click(); await frames();
+    assert(!claim("b").html.includes("hc-yellow") && claim("b").text === "Claim B", "yellow taken off again: " + claim("b").html);
+    // Taking a colour off part of a coloured span keeps it before and after.
+    field.blur(); field.innerHTML = '<span class="tc-red">abcdef</span>'; field.focus();
+    select(field.querySelector("span").firstChild, 2, 4); await frames();
+    $('.fmtbar [data-tc="red"]').click(); await frames();
+    eq(claim("b").html, '<span class="tc-red">ab</span>cd<span class="tc-red">ef</span>', "only the selection loses red");
+    // Typing at the end of coloured text types plain text.
+    field.blur(); field.innerHTML = 'x <span class="hc-pink">pink</span>'; field.focus();
+    const t = field.querySelector("span").firstChild; sl.collapse(t, t.length);
+    const ev = new W.InputEvent("beforeinput", { inputType: "insertText", data: "Z", bubbles: true, cancelable: true });
+    if (field.dispatchEvent(ev)) D.execCommand("insertText", false, "Z");
+    eq(claim("b").html, 'x <span class="hc-pink">pink</span>Z', "new text is outside the highlight");
+  },
+  "colour a reference chip": async () => {
     await fresh();
     $('.claim[data-cid="a"] .cite[data-src="arXiv:1409.0473"] .cite-color').click(); await frames();
     $('.palette .pal[aria-label="teal"]').click(); await frames();
     eq(claim("a").evidence[0].color, "teal", "the paper has the colour");
     assert($('.claim[data-cid="a"] .cite[data-src="arXiv:1409.0473"]').dataset.g === "teal", "the chip shows it");
-    // Adding the same paper to another claim brings its colour along.
+    // The same paper on another claim keeps its own colour.
     const inp = D.getElementById("ev-b"); inp.focus(); inp.value = "Paper One";
     inp.dispatchEvent(new W.Event("input", { bubbles: true }));
     inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await frames();
-    eq(claim("b").evidence[0]?.color, "teal", "the colour goes with the paper");
+    eq(claim("b").evidence[0]?.src, "arXiv:1409.0473", "the paper is added");
+    assert(!claim("b").evidence[0].color, "without the other chip's colour");
     await tick(800);   // the page scrolls back to the "+" field, and scrolling closes the palette
     $('.claim[data-cid="b"] .cite .cite-color').click(); await frames();
+    $('.palette .pal[aria-label="pink"]').click(); await frames();
+    eq([claim("a").evidence[0].color, claim("b").evidence[0].color], ["teal", "pink"], "each chip has its own colour");
+    $('.claim[data-cid="a"] .cite[data-src="arXiv:1409.0473"] .cite-color').click(); await frames();
     $(".palette .pal.none").click(); await frames();
-    assert(!claim("a").evidence[0].color && !claim("b").evidence[0].color, "no colour, everywhere");
+    eq([claim("a").evidence[0].color, claim("b").evidence[0].color], [undefined, "pink"], "taking it off one chip leaves the other");
   },
   "put references on one line, and back on their own": async () => {
     await fresh();

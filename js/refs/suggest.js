@@ -21,7 +21,6 @@ function mapPapers() {
     if (!paperRef(ev.src)) return;
     const o = seen.get(ev.src) || { src: ev.src, meta: null, label: "", names: [], onMap: true };
     if (ev.meta && !o.meta) o.meta = ev.meta;
-    if (ev.color && !o.color) o.color = ev.color;
     if (name && !o.names.includes(name) && name !== (o.meta && o.meta.title)) o.names.push(name);
     seen.set(ev.src, o);
   };
@@ -38,7 +37,6 @@ function paperEv(o, note) {
   const ev = { src: o.src, note: note || "" };
   if (o.meta && !o.partial && !(o.online && !o.meta.venue)) ev.meta = JSON.parse(JSON.stringify(o.meta));
   if (o.label) ev.label = o.label;
-  if (o.color) ev.color = o.color;
   return ev;
 }
 function rankPapers(q) {
