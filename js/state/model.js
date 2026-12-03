@@ -59,11 +59,12 @@ export function syncLinks(S) {
       gone.add(c.id); return false;
     });
     for (const k of kids) if (!sec.claims.some(c => c.id === linkId(k))) {
-      gone.delete(linkId(k));
       const row = sec.claims.length ? Math.max(...sec.claims.map(c => Number.isFinite(c.row) ? c.row : 0)) + 1 : 0;
       sec.claims.push({ id: linkId(k), link: k.id, row, from: [], evidence: [], text: "", note: "" });
     }
   }
+  // A block that moved to another section keeps its id, so arrows to it stay; only arrows to vanished blocks go.
+  for (const c of allClaims(S)) gone.delete(c.id);
   if (gone.size) for (const c of allClaims(S)) if (c.from) c.from = c.from.filter(id => !gone.has(id));
 }
 // A subsection's state in one word, for its block: the weakest status among its claims ("" when it has none).
