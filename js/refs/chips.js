@@ -1,0 +1,159 @@
+// Reference chips on a claim card: a paper shows as "Author et al. 2017" with a venue badge, opens a reference card
+// on hover, can be renamed, and can be dragged to reorder or onto another claim to move it.
+// An evidence item is { src, note, label?, meta? }; `label` is a name someone typed in place of the paper title,
+// `meta` is { title, authors, year, venue, url } filled in from OpenAlex (or written by hand / by the Claude skill).
+
+import { h, toast } from "../ui/dom.js";
+import { store, act, quietAct } from "../state/store.js";
+import { allClaims, claimRef } from "../state/model.js";
+import { paperRef, citeWho, venueShort } from "./parse.js";
+import { lookupMeta, netMsg } from "./openalex.js";
+
+const lookState = new Map(); // src -> "busy" | "failed"
+
+// Fill in paper details for every evidence item with this `src` that has none yet.
+export async function lookupPaper(src) {
+  const p = paperRef(src); if (!p || lookState.has(src)) return;
+  lookState.set(src, "busy");
+  let meta = null;
+  try { meta = await lookupMeta(p); } catch (e) {}
+  if (!meta) {
+    lookState.set(src, "failed");
+    if (refEl && refEl.dataset.src === src) refEl.classList.remove("on");
+    for (const el of document.querySelectorAll(".cite[data-src]")) if (el.dataset.src === src && !el.classList.contains("renamed")) el.querySelector(".cite-who").textContent = p.id;
+    return;
+  }
+  lookState.delete(src);
+  quietAct(() => { for (const x of allClaims(store.S)) for (const ev of x.evidence || []) if (ev.src === src && !ev.meta) ev.meta = JSON.parse(JSON.stringify(meta)); });
+}
+
+export function citeChip(c, ev, k) {
+  const p = paperRef(ev.src), m = ev.meta;
+  if (!m && !lookState.has(ev.src)) lookupPaper(ev.src);
+  const vs = m && venueShort(m.venue);
+  const mark = vs ? h("span", { class: "cite-mark venue", title: m.venue }, vs) : h("span", { class: "cite-mark" }, p.kind === "arxiv" ? "arXiv" : p.kind === "oa" ? "OpenAlex" : "DOI");
+  const link = h("a", { href: m && m.url || p.url, target: "_blank", rel: "noopener",
+      "aria-label": m ? `${m.title}, ${citeWho(m)} ${m.year}${m.venue ? ", " + m.venue : ""} (opens in a new tab)` : p.label },
+    mark, h("span", { class: "cite-who" }, ev.label || (m ? m.title || citeWho(m) : lookState.get(ev.src) === "busy" ? "Looking up…" : p.id)),
+    m && h("span", { class: "cite-yr" }, m.year));
+  link.draggable = false;
+  const chip = h("span", { class: "cite" + (m || ev.label ? "" : " pending") + (ev.label ? " renamed" : ""), "data-src": ev.src, "data-cid": c.id,
+      title: "Drag to reorder, or onto another claim to move it", onpointerdown: e => citeDrag(e, c, ev, chip) }, link,
+    ev.note && h("span", { class: "cite-note" }, ev.note),
+    h("button", { class: "cite-edit", "aria-label": "Rename this source", title: "Rename (leave empty to show the paper title)",
+      onclick: () => renameCite(c, ev, link) }, "✎"),
+    h("button", { "aria-label": "Remove source", onclick: () => { hideRef(true); act(() => c.evidence.splice(k, 1)); } }, "×"));
+  const show = () => showRef(chip, ev, p);
+  link.addEventListener("mouseenter", show); link.addEventListener("focus", show);
+  chip.addEventListener("mouseleave", () => hideRef()); link.addEventListener("blur", () => hideRef());
+  return chip;
+}
+
+// Drag a reference: drop it above or below another one, or onto another claim card to move it there.
+function citeDrag(e, c, ev, chip) {
+  if (e.button !== 0 || e.target.closest("button, input")) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  let on = false, ghost = null, bar = null, drop = null;
+  const move = m => {
+    if (!on) {
+      if (Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
+      on = true; hideRef(true); chip.classList.add("dragging");
+      const r = chip.getBoundingClientRect();
+      ghost = chip.cloneNode(true); ghost.classList.add("cite-ghost"); ghost.style.width = r.width + "px"; document.body.append(ghost);
+      bar = h("div", { class: "cite-bar" }); document.body.append(bar);
+      document.body.classList.add("citedragging");
+    }
+    m.preventDefault();
+    ghost.style.left = m.clientX + 10 + "px"; ghost.style.top = m.clientY - 10 + "px";
+    ghost.style.display = "none"; const under = document.elementFromPoint(m.clientX, m.clientY); ghost.style.display = "";
+    const card = under && under.closest(".claim");
+    document.querySelectorAll(".claim.cite-target").forEach(x => x !== card && x.classList.remove("cite-target"));
+    drop = null; bar.style.display = "none";
+    if (!card || !card.dataset.cid) return;
+    const chips = [...card.querySelectorAll(".cites .cite")].filter(x => x !== chip);
+    let i = chips.findIndex(x => { const r = x.getBoundingClientRect(); return m.clientY < r.top + r.height / 2; });
+    if (i < 0) i = chips.length;
+    drop = { cid: card.dataset.cid, before: chips[i] ? chips[i].dataset.src : null };
+    card.classList.add("cite-target");
+    const ref = chips[i] || chips[i - 1];
+    if (ref) { const r = ref.getBoundingClientRect(); bar.style.display = "block"; bar.style.left = r.left + "px"; bar.style.width = Math.max(60, r.width) + "px"; bar.style.top = (chips[i] ? r.top - 4 : r.bottom + 2) + "px"; }
+  };
+  const up = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+    if (!on) return;
+    ghost.remove(); bar.remove(); chip.classList.remove("dragging"); document.body.classList.remove("citedragging");
+    document.querySelectorAll(".claim.cite-target").forEach(x => x.classList.remove("cite-target"));
+    // swallow the click that follows the drag, so the link does not open
+    const eat = k => { k.preventDefault(); k.stopPropagation(); };
+    addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => removeEventListener("click", eat, true), 300);
+    if (!drop) return;
+    const to = claimRef(store.S, drop.cid)?.c;
+    if (!to) return;
+    if (to.id !== c.id && to.evidence.some(x => x.src === ev.src)) { toast("That claim already has this source"); return; }
+    if (to.id === c.id && drop.before === ev.src) return;
+    act(() => {
+      const from = claimRef(store.S, c.id)?.c; if (!from) return;
+      const k = from.evidence.findIndex(x => x.src === ev.src); if (k < 0) return;
+      const [item] = from.evidence.splice(k, 1);
+      let j = drop.before ? to.evidence.findIndex(x => x.src === drop.before) : -1;
+      if (j < 0) { j = to.evidence.length; for (let q = to.evidence.length - 1; q >= 0; q--) if (paperRef(to.evidence[q].src)) { j = q + 1; break; } }
+      to.evidence.splice(j, 0, item);
+    });
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+
+// Inline rename: the chip's name turns into a text field. Enter or leaving the field saves; Escape cancels; empty restores the title.
+function renameCite(c, ev, link) {
+  hideRef(true);
+  const title = ev.meta && ev.meta.title || "";
+  const inp = h("input", { class: "cite-in", "aria-label": "Name shown for this source", value: ev.label || title, placeholder: title || "Name" });
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true;
+    if (!save) { inp.replaceWith(link); return; }
+    const v = inp.value.trim(), label = v && v !== title ? v : "";
+    if (label === (ev.label || "")) { inp.replaceWith(link); return; }
+    act(() => { const cc = claimRef(store.S, c.id)?.c, e = cc && cc.evidence.find(x => x.src === ev.src); if (!e) return; if (label) e.label = label; else delete e.label; });
+  };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); finish(false); } });
+  inp.addEventListener("blur", () => finish(true));
+  link.replaceWith(inp); inp.focus(); inp.select();
+}
+
+// ---------- the reference card shown on hover ----------
+let refEl = null, refTimer = 0;
+function showRef(anchor, ev, p) {
+  clearTimeout(refTimer);
+  if (!refEl) {
+    refEl = h("div", { class: "refcard", role: "tooltip" });
+    refEl.addEventListener("mouseenter", () => clearTimeout(refTimer)); refEl.addEventListener("mouseleave", () => hideRef());
+    document.body.append(refEl);
+  }
+  refEl.dataset.src = ev.src;
+  const m = ev.meta, st = lookState.get(ev.src), a = m ? m.authors || [] : [];
+  const links = [h("a", { href: p.url, target: "_blank", rel: "noopener" }, `${p.label} ↗`)];
+  if (p.pdf) links.push(h("a", { href: p.pdf, target: "_blank", rel: "noopener" }, "PDF ↗"));
+  if (m && m.url && m.url !== p.url) links.push(h("a", { href: m.url, target: "_blank", rel: "noopener" }, "Published version ↗"));
+  refEl.classList.toggle("pub", !!(m && m.venue));
+  refEl.replaceChildren(...[
+    h("div", { class: "rc-top" }, h("span", { class: "rc-venue" }, m && m.venue ? m.venue : p.kind === "arxiv" ? "arXiv preprint" : "Paper"), m && h("span", {}, m.year)),
+    h("div", { class: "rc-title" }, m ? m.title : st === "busy" ? "Looking the paper up…" : "Paper details not found"),
+    ev.label && m && h("div", { class: "rc-auth" }, `Shown on the map as “${ev.label}”`),
+    !m && st !== "busy" && h("div", { class: "rc-auth" }, netMsg() || "OpenAlex did not find this paper. The link still works."),
+    m && a.length && h("div", { class: "rc-auth" }, a.length > 6 ? a.slice(0, 6).join(", ") + ", …" : a.join(", ")),
+    ev.note && h("div", { class: "rc-note" }, ev.note),
+    h("div", { class: "rc-links" }, ...links)].filter(Boolean));
+  // Sit below (or above) the whole list of references, so the card never covers the chips next to this one.
+  const r = anchor.getBoundingClientRect(), box = (anchor.closest(".cites") || anchor).getBoundingClientRect(), W = Math.min(360, innerWidth - 24);
+  refEl.style.left = Math.max(12, Math.min(r.left, innerWidth - W - 12)) + "px";
+  refEl.classList.add("on");
+  const H = refEl.offsetHeight, below = box.bottom + 8 + H < innerHeight;
+  refEl.style.top = (below ? box.bottom + 8 : Math.max(8, box.top - H - 8)) + "px";
+}
+export function hideRef(now) {
+  clearTimeout(refTimer);
+  const off = () => refEl && refEl.classList.remove("on");
+  now ? off() : (refTimer = setTimeout(off, 180));
+}
+addEventListener("scroll", () => hideRef(true), { passive: true });

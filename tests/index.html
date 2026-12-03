@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Article Constructor · tests</title>
+<style>
+  body{font:14px system-ui,sans-serif;margin:16px;display:grid;grid-template-columns:340px 1fr;gap:16px}
+  #summary{font-weight:600;font-size:16px} .pass{color:#2b8a3e} .fail{color:#c92a2a}
+  ul{padding-left:18px} li{margin:4px 0}
+  iframe{width:1400px;height:1000px;border:1px solid #ccc;transform-origin:0 0}
+</style>
+</head>
+<body>
+<div>
+  <h1>Tests</h1>
+  <p>The app runs on the right with its own test storage (<code>?store=test</code>); your maps are not touched.</p>
+  <div id="summary">Running…</div>
+  <ul id="results"></ul>
+</div>
+<!-- Full size on purpose: the drag tests need the cards on screen inside the frame. -->
+<div style="overflow:auto"><iframe id="app" title="App under test"></iframe></div>
+<script type="module" src="tests.js"></script>
+</body>
+</html>

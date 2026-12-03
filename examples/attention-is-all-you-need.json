@@ -1,0 +1,502 @@
+{
+  "schemaVersion": 1,
+  "mode": "reading",
+  "title": "Reading map: Attention Is All You Need (Vaswani et al., 2017)",
+  "thesis": "A translation model built from attention alone, with no recurrence or convolution, beats the best earlier models while training in far less time, because attention lets every position be computed in parallel.",
+  "sections": [
+    {
+      "id": "s-motiv",
+      "kind": "main",
+      "title": "Motivation",
+      "purpose": "Recurrence blocks parallel training; attention might be enough on its own.",
+      "claims": [
+        {
+          "id": "c-rnn",
+          "status": "backed",
+          "text": "Recurrent models compute one position after another, so training cannot run in parallel within a sequence.",
+          "evidence": [
+            {
+              "src": "doi:10.1162/neco.1997.9.8.1735",
+              "note": "",
+              "meta": {
+                "title": "Long Short-Term Memory",
+                "authors": [
+                  "Sepp Hochreiter",
+                  "Jürgen Schmidhuber"
+                ],
+                "year": "1997",
+                "venue": "Neural Computation",
+                "url": "https://doi.org/10.1162/neco.1997.9.8.1735"
+              }
+            },
+            {
+              "src": "arXiv:1609.08144",
+              "note": "",
+              "meta": {
+                "title": "Google's Neural Machine Translation System: Bridging the Gap between Human and Machine Translation",
+                "authors": [
+                  "Yonghui Wu",
+                  "Mike Schuster",
+                  "Zhifeng Chen",
+                  "Quoc V. Le",
+                  "Mohammad Norouzi",
+                  "Wolfgang Macherey",
+                  "Maxim Krikun",
+                  "Yuan Cao",
+                  "Qin Gao",
+                  "Klaus Macherey"
+                ],
+                "year": "2016",
+                "venue": "",
+                "url": ""
+              }
+            }
+          ],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§1"
+        },
+        {
+          "id": "c-attn",
+          "status": "backed",
+          "text": "Attention already helps translation models, but almost always alongside a recurrent network.",
+          "evidence": [
+            {
+              "src": "arXiv:1409.0473",
+              "note": "",
+              "meta": {
+                "title": "Neural Machine Translation by Jointly Learning to Align and Translate",
+                "authors": [
+                  "Dzmitry Bahdanau",
+                  "Kyunghyun Cho",
+                  "Yoshua Bengio"
+                ],
+                "year": "2015",
+                "venue": "International Conference on Learning Representations",
+                "url": ""
+              }
+            }
+          ],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§1"
+        },
+        {
+          "id": "c-conv",
+          "status": "backed",
+          "text": "Convolutional models train in parallel, but the number of steps needed to relate two distant positions grows with their distance.",
+          "evidence": [
+            {
+              "src": "arXiv:1705.03122",
+              "note": "",
+              "meta": {
+                "title": "Convolutional Sequence to Sequence Learning",
+                "authors": [
+                  "Jonas Gehring",
+                  "Michael Auli",
+                  "David Grangier",
+                  "Denis Yarats",
+                  "Yann N. Dauphin"
+                ],
+                "year": "2017",
+                "venue": "International Conference on Machine Learning",
+                "url": ""
+              }
+            },
+            {
+              "src": "arXiv:1610.10099",
+              "note": "",
+              "meta": {
+                "title": "Neural Machine Translation in Linear Time",
+                "authors": [
+                  "Nal Kalchbrenner",
+                  "Lasse Espeholt",
+                  "Karen Simonyan",
+                  "Aäron van den Oord",
+                  "Alex Graves",
+                  "Koray Kavukcuoglu"
+                ],
+                "year": "2016",
+                "venue": "",
+                "url": ""
+              }
+            }
+          ],
+          "note": "",
+          "from": [],
+          "row": 1,
+          "where": "§2"
+        }
+      ]
+    },
+    {
+      "id": "s-model",
+      "kind": "main",
+      "title": "The model",
+      "purpose": "The Transformer: stacks of self-attention and feed-forward layers, with nothing recurrent.",
+      "claims": [
+        {
+          "id": "c-sdpa",
+          "status": "backed",
+          "text": "Scaled dot-product attention: softmax(QKᵀ/√dₖ)·V, computed for all positions at once as matrix products.",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§3.2.1, Eq. 1"
+        },
+        {
+          "id": "c-res",
+          "status": "backed",
+          "text": "Each sub-layer is wrapped in a residual connection followed by layer normalisation.",
+          "evidence": [
+            {
+              "src": "arXiv:1512.03385",
+              "note": "",
+              "meta": {
+                "title": "Deep Residual Learning for Image Recognition",
+                "authors": [
+                  "Kaiming He",
+                  "Xiangyu Zhang",
+                  "Shaoqing Ren",
+                  "Jian Sun"
+                ],
+                "year": "2016",
+                "venue": "IEEE Conference on Computer Vision and Pattern Recognition",
+                "url": ""
+              }
+            },
+            {
+              "src": "arXiv:1607.06450",
+              "note": "",
+              "meta": {
+                "title": "Layer Normalization",
+                "authors": [
+                  "Jimmy Lei Ba",
+                  "Jamie Ryan Kiros",
+                  "Geoffrey E. Hinton"
+                ],
+                "year": "2016",
+                "venue": "",
+                "url": ""
+              }
+            }
+          ],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§3.1"
+        },
+        {
+          "id": "c-scale",
+          "status": "shaky",
+          "text": "Dividing by √dₖ is needed because large dot products push the softmax into regions with very small gradients.",
+          "evidence": [],
+          "note": "",
+          "from": [
+            "c-sdpa"
+          ],
+          "row": 1,
+          "where": "§3.2.1, footnote 4",
+          "fix": "An ablation without the scaling factor at large dₖ; the paper gives a variance argument but no experiment."
+        },
+        {
+          "id": "c-mha",
+          "status": "backed",
+          "text": "Several attention heads in parallel work better than one: a single head is 0.9 BLEU worse than the best setting.",
+          "evidence": [],
+          "note": "",
+          "from": [
+            "c-sdpa"
+          ],
+          "row": 1,
+          "where": "§3.2.2; Table 3 (A)"
+        },
+        {
+          "id": "c-pos",
+          "status": "backed",
+          "text": "Fixed sinusoidal position encodings perform about as well as learned position embeddings.",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 2,
+          "where": "§3.5; Table 3 (E)"
+        },
+        {
+          "id": "c-extrap",
+          "status": "missing",
+          "text": "Sinusoidal encodings may let the model handle sequences longer than any seen in training.",
+          "evidence": [],
+          "note": "",
+          "from": [
+            "c-pos"
+          ],
+          "row": 3,
+          "where": "§3.5",
+          "fix": "Evaluate on test sentences longer than every training sentence; the paper states this as a hope, not a result."
+        }
+      ]
+    },
+    {
+      "id": "s-why",
+      "kind": "main",
+      "title": "Why self-attention",
+      "purpose": "Self-attention is cheaper and connects distant positions more directly than recurrence or convolution.",
+      "claims": [
+        {
+          "id": "c-path",
+          "status": "backed",
+          "text": "Self-attention connects any two positions in a constant number of sequential steps; a recurrent layer needs a number of steps that grows with the sequence length.",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§4, Table 1"
+        },
+        {
+          "id": "c-cost",
+          "status": "backed",
+          "text": "Per layer, self-attention costs less than recurrence when the sequence is shorter than the representation size, as it usually is for sentences.",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§4, Table 1"
+        },
+        {
+          "id": "c-interp",
+          "status": "shaky",
+          "text": "Self-attention may give more interpretable models: individual heads seem to learn syntactic and semantic roles.",
+          "evidence": [],
+          "note": "",
+          "from": [
+            "c-path"
+          ],
+          "row": 1,
+          "where": "§4; Figures 3–5",
+          "fix": "A systematic probe of what heads encode across many sentences, rather than chosen examples."
+        },
+        {
+          "id": "c-long",
+          "status": "missing",
+          "text": "Restricting attention to a neighbourhood of each position would handle very long inputs.",
+          "evidence": [],
+          "note": "",
+          "from": [
+            "c-cost"
+          ],
+          "row": 2,
+          "where": "§4; §7",
+          "fix": "Experiments with restricted attention on long inputs; the paper leaves this to future work."
+        }
+      ]
+    },
+    {
+      "id": "s-results",
+      "kind": "main",
+      "title": "Results",
+      "purpose": "The Transformer translates better than earlier models at a fraction of their training cost.",
+      "claims": [
+        {
+          "id": "c-ende",
+          "status": "backed",
+          "text": "The big model reaches 28.4 BLEU on WMT 2014 English→German, over 2 BLEU above the best earlier results, ensembles included.",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§6.1, Table 2"
+        },
+        {
+          "id": "c-enfr",
+          "status": "backed",
+          "text": "The big model reaches 41.8 BLEU on WMT 2014 English→French, a new best for a single model.",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§6.1, Table 2"
+        },
+        {
+          "id": "c-train",
+          "status": "backed",
+          "text": "Training takes 3.5 days on eight P100 GPUs, a small fraction of the training cost of the best earlier models.",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§5.2; Table 2"
+        },
+        {
+          "id": "c-opt",
+          "status": "backed",
+          "text": "Adam with a learning rate that rises for the first 4,000 steps and then decays with the inverse square root of the step number.",
+          "evidence": [
+            {
+              "src": "arXiv:1412.6980",
+              "note": "",
+              "meta": {
+                "title": "Adam: A Method for Stochastic Optimization",
+                "authors": [
+                  "Diederik P. Kingma",
+                  "Jimmy Ba"
+                ],
+                "year": "2015",
+                "venue": "International Conference on Learning Representations",
+                "url": ""
+              }
+            }
+          ],
+          "note": "",
+          "from": [],
+          "row": 1,
+          "where": "§5.3"
+        },
+        {
+          "id": "c-reg",
+          "status": "backed",
+          "text": "Dropout and label smoothing both help; label smoothing makes perplexity worse but improves BLEU.",
+          "evidence": [
+            {
+              "src": "Srivastava et al. 2014, “Dropout: A Simple Way to Prevent Neural Networks from Overfitting”, JMLR 15",
+              "note": ""
+            },
+            {
+              "src": "arXiv:1512.00567",
+              "note": "label smoothing",
+              "meta": {
+                "title": "Rethinking the Inception Architecture for Computer Vision",
+                "authors": [
+                  "Christian Szegedy",
+                  "Vincent Vanhoucke",
+                  "Sergey Ioffe",
+                  "Jonathon Shlens",
+                  "Zbigniew Wojna"
+                ],
+                "year": "2016",
+                "venue": "IEEE Conference on Computer Vision and Pattern Recognition",
+                "url": ""
+              }
+            }
+          ],
+          "note": "",
+          "from": [],
+          "row": 1,
+          "where": "§5.4; Table 3 (D)"
+        },
+        {
+          "id": "c-sota",
+          "status": "backed",
+          "text": "Attention alone, without recurrence or convolution, beats the best earlier translation models at lower training cost.",
+          "evidence": [],
+          "note": "",
+          "from": [
+            "c-ende",
+            "c-enfr",
+            "c-train",
+            "c-path"
+          ],
+          "row": 2,
+          "where": "§6.1, §7"
+        }
+      ]
+    },
+    {
+      "id": "s-beyond",
+      "kind": "main",
+      "title": "Beyond translation",
+      "purpose": "The same architecture works on a different task with little tuning.",
+      "claims": [
+        {
+          "id": "c-parse",
+          "status": "backed",
+          "text": "On English constituency parsing the Transformer reaches 91.3 F1 trained on the WSJ alone and 92.7 F1 semi-supervised, with little task-specific tuning.",
+          "evidence": [
+            {
+              "src": "arXiv:1412.7449",
+              "note": "",
+              "meta": {
+                "title": "Grammar as a Foreign Language",
+                "authors": [
+                  "Oriol Vinyals",
+                  "Łukasz Kaiser",
+                  "Terry Koo",
+                  "Slav Petrov",
+                  "Ilya Sutskever",
+                  "Geoffrey Hinton"
+                ],
+                "year": "2015",
+                "venue": "Neural Information Processing Systems",
+                "url": ""
+              }
+            }
+          ],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "§6.3, Table 4"
+        },
+        {
+          "id": "c-modal",
+          "status": "question",
+          "text": "Does the architecture carry over to images, audio and video?",
+          "evidence": [],
+          "note": "",
+          "from": [
+            "c-parse"
+          ],
+          "row": 1,
+          "where": "§7",
+          "fix": "The authors name this as future work; the paper itself cannot settle it."
+        }
+      ]
+    },
+    {
+      "id": "a-viz",
+      "kind": "appendix",
+      "title": "Attention visualisations",
+      "purpose": "Examples of what individual attention heads attend to.",
+      "claims": [
+        {
+          "id": "c-viz",
+          "status": "shaky",
+          "text": "Some heads follow long-distance dependencies and resolve pronouns.",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 0,
+          "where": "Figures 3–5",
+          "fix": "Measure this over a test set; the figures show selected sentences."
+        }
+      ]
+    },
+    {
+      "id": "p-questions",
+      "kind": "parking",
+      "title": "Questions for discussion",
+      "purpose": "Points a reader may want to raise.",
+      "claims": [
+        {
+          "id": "c-q1",
+          "status": "question",
+          "text": "How sensitive are the results to the warmup schedule and the other training settings?",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 0
+        },
+        {
+          "id": "c-q2",
+          "status": "question",
+          "text": "Does the cost of attention, which grows with the square of the length, matter for documents rather than sentences?",
+          "evidence": [],
+          "note": "",
+          "from": [],
+          "row": 1
+        }
+      ]
+    }
+  ]
+}

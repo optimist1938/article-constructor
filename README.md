@@ -1,0 +1,159 @@
+# Article Constructor
+
+Show a research paper as a map of its argument: the claims it makes, the evidence behind each claim, which claims rest on which, and where the gaps are.
+
+![A reading map of "Attention Is All You Need" in the Sketch look](docs/screenshot.png)
+
+- The paper is a list of **sections**: main text (numbered), appendix (lettered) and a parking lot for ideas not yet placed.
+- Each section holds **claim cards**, and every claim has a status:
+  - **backed:** the evidence exists.
+  - **shaky:** the evidence is weak or disputed.
+  - **missing:** no evidence yet.
+  - **question:** an open decision ("should we include this at all?"), or a point a reader wants the authors to answer. It shows in blue with a dotted number.
+- **Arrows** run from a claim to the claims it rests on. Click a claim's number, then the numbers of its premises. Drag a card by its number to move it beside another card or onto its own row.
+- **Evidence** is attached as reference chips. Type a paper title, an author, an arXiv or DOI link, or any free text into a card's **+** field. Paper chips get their title, authors, year and venue from [OpenAlex](https://openalex.org). You can rename a chip, drag it to reorder it, or drag it onto another claim to move it there.
+- Each claim can also record **where** the paper supports it (page, section, figure), **what would fix** a gap, and a note.
+- The **dial**, the **coloured bar** and the **Gaps** list show what is shaky, missing or open, for the open section or the whole paper ("General · all gaps").
+- **Undo and redo** (⌘Z / ⌘⇧Z, or the ↶ ↷ buttons), two looks (**Clean** and **Sketch**), light and dark.
+
+## Three uses, one format
+
+| Mode | What the statuses mean |
+|---|---|
+| **Planning my paper** | How far you are: what is already backed, what still needs a result or a citation. |
+| **Reading map** | How well someone else's paper supports each of its claims. |
+| **Review** | A reading map whose gaps say what evidence would fix them. |
+
+The mode is a label on the map (`mode` in the file) and changes the wording of the Gaps list. The format is the same for all three.
+
+## Running it
+
+- **On the web:** GitHub Pages serves the repository as it is. There is no build step.
+- **On your computer:** serve the folder and open the address it prints:
+
+  ```bash
+  python3 tools/serve.py
+  ```
+
+  Browsers will not load the app's modules from a `file://` address, so double-clicking `index.html` does not work.
+- **As one file:** build a single HTML file that opens straight from disk and can be sent to someone:
+
+  ```bash
+  python3 tools/build_single.py
+  ```
+
+  This writes `dist/article-constructor.html`.
+
+On a first visit the app opens the example map, a reading map of *Attention Is All You Need* (Vaswani et al., 2017).
+
+## Where maps are kept
+
+- **In your browser.** Every map autosaves to this browser's storage (`localStorage`). **Maps** lists them; you can open, copy, delete or start a new one there. Nothing is uploaded anywhere.
+- **As files.** **Export** saves the open map as a `.json` file; **Import** opens one. Export to back up a map, move it to another browser, or share it.
+- **From the web.** `index.html?map=<address of a .json file>` opens a map from the web, for example a file in a public GitHub repository. GitHub `…/blob/…` links are turned into raw-file links automatically. The map is copied into your browser; opening the same address again reopens your copy and offers to reload it from the address. A map shared this way is public, so keep unpublished work as exported files.
+- **Outline.** **Outline** copies the map as a Markdown outline.
+- **Section links.** Adding `#<section id>` to the address (for example `#s-model`) opens that section.
+
+## Paper search and privacy
+
+Paper details and suggestions come from the OpenAlex API, called straight from the browser. The client in `js/refs/openalex.js` keeps its use small:
+
+- requests go out one at a time, at most about six a second;
+- answers are cached in the browser for two weeks;
+- looking up a paper by id and the autocomplete suggestions are free. A title search uses part of OpenAlex's free daily allowance (about 100 searches a day per visitor without a key), so it is tried only when autocomplete finds nothing;
+- nothing personal is sent: no email, no `mailto=`.
+
+A visitor can add their own free OpenAlex key under **Settings**. It is stored only in their browser and sent only with their own requests. The site ships no key.
+
+The page loads no fonts or scripts from other sites. The fonts named in the CSS are used when installed on the reader's computer; otherwise system fonts stand in.
+
+## The map format
+
+A map is one JSON object, described by [`schema/map.schema.json`](schema/map.schema.json) (JSON Schema 2020-12). In short:
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "mode": "reading",                 // plan | reading | review
+  "title": "…", "thesis": "…",
+  "sections": [{
+    "id": "s-model", "kind": "main", // main | appendix | parking
+    "title": "The model", "purpose": "…",
+    "claims": [{
+      "id": "c-scale", "status": "shaky",          // backed | shaky | missing | question
+      "text": "…",
+      "from": ["c-sdpa"],                           // the claims this one rests on (the arrows)
+      "row": 1,                                     // grid row; claims with the same row sit side by side
+      "where": "§3.2.1, footnote 4",                // optional: where the paper supports it
+      "fix": "An ablation without the scaling…",    // optional: what would close the gap
+      "note": "",
+      "evidence": [
+        { "src": "arXiv:1607.06450", "note": "", "meta": { "title": "Layer Normalization", "authors": ["…"], "year": "2016", "venue": "", "url": "" } },
+        { "src": "Lab notebook, week 3", "note": "raw data" }
+      ]
+    }]
+  }]
+}
+```
+
+- `src` is `arXiv:<id>`, `doi:<doi>` or `openalex:W<digits>` for a paper; anything else is a free-text source.
+- `meta` holds the paper's details. The app fills it in from OpenAlex when it is missing, so a hand-written map can leave it out.
+- Rich text is stored twice: plain (`text`, `thesis`, `purpose`) and formatted (`html`, `thesisHtml`, `purposeHtml`, a small HTML subset).
+- **Versions.** `schemaVersion` is 1. Version 0 is the format of the earlier claude.ai prototype (no version field); the app migrates such maps when they are opened or imported (`js/state/schema.js`). A change to the format raises the version and adds a migration step.
+
+## Project layout
+
+No build step and no dependencies: plain ES modules, CSS and JSON.
+
+| Path | What it is |
+|---|---|
+| `index.html` | The page; loads `css/` and `js/main.js`. |
+| `css/base.css` | The Clean look, dark mode and the layout. |
+| `css/sketch.css` | The Sketch look (hand-drawn), scoped to `[data-skin="sketch"]`. |
+| `js/main.js` | Start-up: which map to open, toolbar actions (maps, import, export, outline, settings), keyboard undo. |
+| `js/state/model.js` | Pure helpers over a map: statuses, section labels, counts, row normalising. |
+| `js/state/schema.js` | Blank map, migration of older versions, the lenient check used on import. |
+| `js/state/store.js` | The open map and view state; `act()` for changes; undo and redo. |
+| `js/storage/local.js` | Maps, settings and autosave in the browser's `localStorage`. |
+| `js/storage/file.js` | Export and import `.json`; the Markdown outline. |
+| `js/storage/url.js` | Opening a map from a web address (`?map=`). |
+| `js/ui/dom.js` | Small DOM helpers: elements, toasts, dialogs. |
+| `js/ui/richtext.js` | Rich text fields and the formatting toolbar. |
+| `js/ui/render.js` | The page shell and repainting; opening a section. |
+| `js/ui/panels.js` | The bar and legend, the dial, the section list and the Gaps list. |
+| `js/grid/sheet.js` | The open section and its claim cards. |
+| `js/grid/drag.js` | Dragging a card by its number. |
+| `js/grid/arrows.js` | Routing and drawing the arrows. |
+| `js/refs/parse.js` | Recognising arXiv, DOI and OpenAlex links and ids; short venue names. |
+| `js/refs/openalex.js` | The OpenAlex client: queue, cache, lookups, autocomplete, title search. |
+| `js/refs/chips.js` | Reference chips: hover card, rename, drag. |
+| `js/refs/suggest.js` | The **+** field and its suggestions. |
+| `schema/map.schema.json` | The map format. |
+| `examples/` | Example maps. |
+| `tests/` | Browser tests (`index.html` runs `tests.js`). |
+| `tools/serve.py` | Local server with caching off. |
+| `tools/run_tests.py` | Runs the tests in headless Chrome. |
+| `tools/build_single.py` | Builds the single-file copy in `dist/`. |
+| `docs/screenshot.png` | The screenshot above. |
+| `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
+
+## Tests
+
+The tests drive the real app in a frame, using its own test storage (`?store=test`) and a stand-in for OpenAlex, so they touch neither your maps nor the network. They cover: adding a claim, changing its status, drawing an arrow, dragging a card, adding a reference, dragging a reference (reorder, and onto another claim), undo and redo, export then import, saving across a reload, the example map against the format, and migration of prototype maps.
+
+- In a browser: run `python3 tools/serve.py` and open `/tests/`.
+- From the terminal, with Chrome or Chromium installed (nothing else needed):
+
+  ```bash
+  python3 tools/run_tests.py
+  ```
+
+## Roadmap
+
+- **Live collaboration.** Optional and not in this version. GitHub Pages cannot run a server, so it would need either Yjs over public WebRTC signalling (no server, but unreliable and with no stored copy) or a hosted sync service. Until then, share maps as files or `?map=` links.
+- **A Claude skill** (`skills/article-constructor/SKILL.md`) that turns a paper (PDF, arXiv link or draft) into a map, with a `where` pointer on every claim.
+- **An offline paper index** shipped with the app, for search without the network.
+
+## Licence
+
+[MIT](LICENSE).

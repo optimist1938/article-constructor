@@ -1,0 +1,211 @@
+// Browser tests for the core actions. Open tests/index.html from a local server (python3 tools/serve.py),
+// or run them headless with python3 tools/run_tests.py.
+//
+// The app runs in an iframe with ?store=test (its own storage, see js/storage/local.js) and is driven with real DOM
+// events. OpenAlex is replaced by a stub (`fakeFetch`), so the tests need no network.
+
+import { parsePaper } from "../js/refs/parse.js";
+import { migrate, validate, parseMap, SCHEMA_VERSION } from "../js/state/schema.js";
+
+const FIXTURE = {
+  schemaVersion: 1, mode: "plan", title: "Test map", thesis: "A thesis.",
+  sections: [
+    { id: "s1", kind: "main", title: "First", purpose: "", claims: [
+      { id: "a", status: "missing", text: "Claim A", note: "", from: [], row: 0, evidence: [
+        { src: "arXiv:1409.0473", note: "", meta: { title: "Paper One", authors: ["Ann Author"], year: "2015", venue: "", url: "" } },
+        { src: "arXiv:1412.6980", note: "", meta: { title: "Paper Two", authors: ["Bob Writer"], year: "2015", venue: "", url: "" } }] },
+      { id: "b", status: "backed", text: "Claim B", note: "", from: [], row: 1, evidence: [] },
+      { id: "c", status: "shaky", text: "Claim C", note: "", from: [], row: 2, evidence: [] }] },
+    { id: "s2", kind: "appendix", title: "Second", purpose: "", claims: [
+      { id: "d", status: "question", text: "Claim D", note: "", from: [], row: 0, evidence: [] }] },
+  ],
+};
+
+// OpenAlex stand-in: one known work; autocomplete finds nothing.
+function fakeFetch(url) {
+  const u = new URL(url), json = o => Promise.resolve(new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } }));
+  if (u.pathname.startsWith("/works/doi:10.48550/arXiv.1706.03762"))
+    return json({ id: "https://openalex.org/W2626778328", doi: "https://doi.org/10.48550/arXiv.1706.03762", display_name: "Attention Is All You Need", publication_year: 2017,
+      authorships: [{ author: { display_name: "Ashish Vaswani" } }], locations: [{ source: { type: "conference", display_name: "Neural Information Processing Systems" }, landing_page_url: "" }] });
+  if (u.pathname.startsWith("/autocomplete")) return json({ results: [] });
+  return Promise.resolve(new Response("{}", { status: 404 }));
+}
+
+// ---------- harness ----------
+const frame = document.getElementById("app");
+let W, D, ac;
+const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
+const frames = async (n = 2) => { for (let i = 0; i < n; i++) await new Promise(r => W.requestAnimationFrame(r)); };
+const $ = sel => D.querySelector(sel);
+const $$ = sel => [...D.querySelectorAll(sel)];
+const S = () => ac.store.S;
+const claim = id => S().sections.flatMap(x => x.claims).find(c => c.id === id);
+function assert(ok, msg) { if (!ok) throw new Error(msg); }
+const eq = (a, b, msg) => assert(JSON.stringify(a) === JSON.stringify(b), `${msg}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
+const center = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r }; };
+const ptr = (target, type, x, y) => target.dispatchEvent(new W.PointerEvent(type, { clientX: x, clientY: y, button: 0, buttons: 1, bubbles: true, cancelable: true, pointerId: 1, isPrimary: true }));
+// Press on `el`, move in steps to the point `to()` returns (read after scrolling `el` into view), release there.
+async function drag(el, to) {
+  el.scrollIntoView({ block: "center" }); await frames();
+  const a = center(el), { x, y } = to();
+  ptr(el, "pointerdown", a.x, a.y);
+  for (let i = 1; i <= 6; i++) { ptr(W, "pointermove", a.x + (x - a.x) * i / 6, a.y + (y - a.y) * i / 6); await tick(); }
+  ptr(W, "pointerup", x, y);
+  await frames();
+}
+
+async function loadApp() {
+  await new Promise(r => { frame.onload = r; frame.src = "../index.html?store=test&t=" + Date.now(); });
+  W = frame.contentWindow; D = W.document;
+  W.fetch = fakeFetch;
+  for (let i = 0; i < 100 && !W.__ac; i++) await tick(20);
+  if (!W.__ac) {
+    // Usually a module that failed to load: list what the frame fetched (status 0 = no connection).
+    progress("app did not start; files: " + W.performance.getEntriesByType("resource").map(e => e.name.split("/").slice(-2).join("/") + ":" + (e.responseStatus ?? "?")).join(" "));
+    throw new Error("the app did not start in the test frame");
+  }
+  await W.__acReady;
+  ac = W.__ac;
+}
+// A fresh copy of the fixture, opened in section `sec`.
+async function fresh(sec = "s1") {
+  ac.local.clearAll();
+  ac.importText(JSON.stringify(FIXTURE));
+  $(`[data-sid="${sec}"]`).click();
+  await frames();
+}
+
+// ---------- tests ----------
+const tests = {
+  "schema: the example map is valid and the prototype format migrates": async () => {
+    const ex = await fetch("../examples/attention-is-all-you-need.json").then(r => r.text());
+    const m = parseMap(ex);
+    eq(validate(m), [], "example map problems");
+    const old = migrate({ title: "Old", thesis: "", sections: [{ id: "x", kind: "main", title: "T", purpose: "", claims: [{ id: "c1", status: "backed", text: "t", evidence: [{ src: "doi:10.1/x", note: "" }], note: "" }] }] });
+    eq([old.schemaVersion, old.mode, old.sections[0].claims[0].row, old.sections[0].claims[0].from], [SCHEMA_VERSION, "plan", 0, []], "migrated fields");
+    eq(validate(old), [], "migrated map problems");
+    assert(validate({ ...old, sections: [{ ...old.sections[0], claims: [{ ...old.sections[0].claims[0], status: "maybe" }] }] }).length === 1, "a bad status is reported");
+  },
+  "references: links and ids are recognised": async () => {
+    eq(parsePaper("https://arxiv.org/abs/1706.03762v7"), "arXiv:1706.03762", "arXiv link");
+    eq(parsePaper("10.48550/arXiv.1706.03762"), "arXiv:1706.03762", "arXiv DOI");
+    eq(parsePaper("https://doi.org/10.1162/neco.1997.9.8.1735"), "doi:10.1162/neco.1997.9.8.1735", "DOI link");
+    eq(parsePaper("https://openalex.org/W2626778328"), "openalex:W2626778328", "OpenAlex link");
+    eq(parsePaper("my lab report"), null, "free text");
+  },
+  "add a claim": async () => {
+    await fresh();
+    const before = S().sections[0].claims.length;
+    $("#add-claim").click(); await frames(3);
+    const list = S().sections[0].claims, c = list.at(-1);
+    eq(list.length, before + 1, "claim count");
+    eq(c.status, "missing", "new claim status");
+    const field = D.getElementById("ct-" + c.id);
+    assert(D.activeElement === field, "the new claim's text has the cursor");
+    field.textContent = "A new claim"; field.dispatchEvent(new W.Event("input", { bubbles: true }));
+    eq(claim(c.id).text, "A new claim", "typed text is stored");
+  },
+  "change a claim's status": async () => {
+    await fresh();
+    const card = $('.claim[data-cid="b"]');
+    card.querySelector(".stat").click(); await frames();
+    eq(claim("b").status, "shaky", "after one click");
+    $('.claim[data-cid="b"] .stat').click(); $('.claim[data-cid="b"] .stat').click(); $('.claim[data-cid="b"] .stat').click();
+    eq(claim("b").status, "backed", "the cycle returns to backed");
+  },
+  "draw an arrow": async () => {
+    await fresh();
+    $('.claim[data-cid="c"] .num').click(); await frames();   // C will rest on…
+    assert($(".linkbar"), "arrow mode is shown");
+    $('.claim[data-cid="a"] .num').click(); await frames(3); // …A
+    eq(claim("c").from, ["a"], "C rests on A");
+    assert($$("#claims svg.arrows path:not(.head)").length === 1, "one arrow is drawn");
+  },
+  "drag a card beside another": async () => {
+    await fresh();
+    await drag($('.claim[data-cid="b"] .num'), () => { const a = $('.claim[data-cid="a"]').getBoundingClientRect(); return { x: a.right - 10, y: a.top + a.height / 2 }; });
+    eq(claim("b").row, claim("a").row, "B now shares A's row");
+    eq(S().sections[0].claims.map(c => c.id), ["a", "b", "c"], "reading order");
+    eq(claim("c").row, 1, "rows are renumbered");
+  },
+  "add a reference": async () => {
+    await fresh();
+    const inp = D.getElementById("ev-b");
+    inp.focus(); inp.value = "https://arxiv.org/abs/1706.03762";
+    inp.dispatchEvent(new W.Event("input", { bubbles: true }));
+    inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await tick(50); await frames();
+    eq(claim("b").evidence.map(e => e.src), ["arXiv:1706.03762"], "the source is added");
+    for (let i = 0; i < 50 && !claim("b").evidence[0].meta; i++) await tick(20);
+    eq(claim("b").evidence[0].meta?.title, "Attention Is All You Need", "details are filled in from OpenAlex");
+    D.getElementById("ev-b").value = "Lab notes · raw data";
+    D.getElementById("ev-b").dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await frames();
+    eq(claim("b").evidence[1], { src: "Lab notes", note: "raw data" }, "a free-text source with a note");
+  },
+  "drag a reference to reorder it and onto another claim": async () => {
+    await fresh();
+    const chips = () => $$('.claim[data-cid="a"] .cites .cite');
+    await drag(chips()[1], () => { const f = center(chips()[0]); return { x: f.x, y: f.r.top + 2 }; });
+    eq(claim("a").evidence.map(e => e.src), ["arXiv:1412.6980", "arXiv:1409.0473"], "order after the reorder");
+    await drag(chips()[0], () => center($('.claim[data-cid="c"] .ctext')));
+    eq(claim("a").evidence.map(e => e.src), ["arXiv:1409.0473"], "A keeps one source");
+    eq(claim("c").evidence.map(e => e.src), ["arXiv:1412.6980"], "C got the moved source");
+  },
+  "undo and redo": async () => {
+    await fresh();
+    assert($("#undo").disabled, "nothing to undo on a freshly opened map");
+    $('.claim[data-cid="b"] .stat').click(); await frames();
+    eq(claim("b").status, "shaky", "changed");
+    $("#undo").click(); await frames();
+    eq(claim("b").status, "backed", "after undo");
+    $("#redo").click(); await frames();
+    eq(claim("b").status, "shaky", "after redo");
+    D.body.dispatchEvent(new W.KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true, cancelable: true }));
+    await frames();
+    eq(claim("b").status, "backed", "⌘Z undoes");
+  },
+  "export, then import": async () => {
+    await fresh();
+    $('.claim[data-cid="b"] .stat').click();
+    const firstId = ac.mapId, text = ac.exportText(S());
+    const exported = JSON.parse(text);
+    eq(exported.schemaVersion, SCHEMA_VERSION, "exported version");
+    const id = ac.importText(text);
+    assert(id && id !== firstId, "imported as a new map");
+    eq(ac.local.listMaps().length, 2, "two maps in the browser");
+    const strip = m => { const o = JSON.parse(JSON.stringify(m)); delete o.savedAt; return o; };
+    eq(strip(S()), strip(exported), "the imported map equals the exported one");
+    assert(ac.importText("{not json") === null, "bad JSON is refused");
+  },
+  "maps persist after a reload": async () => {
+    await fresh();
+    $('.claim[data-cid="b"] .stat').click();
+    await loadApp();
+    eq(ac.store.S.title, "Test map", "the same map reopens");
+    eq(claim("b").status, "shaky", "with the change");
+  },
+};
+
+// ---------- runner ----------
+const out = document.getElementById("results"), summary = document.getElementById("summary");
+const reporting = new URLSearchParams(location.search).has("report");
+const progress = line => { if (reporting) fetch("/__progress", { method: "POST", body: JSON.stringify({ line }) }).catch(() => {}); };
+async function run() {
+  let pass = 0, fail = 0;
+  // A test that reloads the app and fails leaves no app behind, so later tests reload it first.
+  const ensureApp = async () => { if (!ac || !W.__ac) await loadApp(); };
+  for (const [name, fn] of Object.entries(tests)) {
+    const li = document.createElement("li"); li.textContent = name + " …"; out.append(li); progress("start: " + name);
+    try { await ensureApp(); await fn(); li.textContent = "✓ " + name; li.className = "pass"; pass++; }
+    catch (e) { li.textContent = "✗ " + name + " — " + e.message; li.className = "fail"; fail++; console.error(name, e); }
+  }
+  try { ac.local.clearAll(); } catch (e) {}
+  summary.textContent = `${pass} passed, ${fail} failed`;
+  summary.className = fail ? "fail" : "pass";
+  document.body.dataset.done = fail ? "fail" : "pass";
+  // tools/run_tests.py opens this page with ?report=1 and collects the results here.
+  if (reporting)
+    fetch("/__results", { method: "POST", body: JSON.stringify({ ok: !fail, summary: summary.textContent, items: [...out.children].map(li => li.textContent) }) }).catch(() => {});
+}
+run();

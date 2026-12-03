@@ -1,0 +1,156 @@
+// The "+ source" field on each claim card, with suggestions while typing.
+// Suggestions come from two places: papers already cited on the map (also found by the name someone gave them, so a
+// renamed paper works like a tag) and OpenAlex autocomplete (free, one request per pause in typing).
+// Enter adds: the highlighted suggestion; else a pasted link or id; else a typed title found in OpenAlex; else the
+// text as a free-text source. "Source · note" (or " | ", " — ", " - ") adds a note to the source.
+
+import { h, toast } from "../ui/dom.js";
+import { store, act } from "../state/store.js";
+import { allClaims, claimRef } from "../state/model.js";
+import { parsePaper, paperRef, citeWho, venueShort, normTitle } from "./parse.js";
+import { autocomplete, findByText, netMsg } from "./openalex.js";
+import { lookupPaper } from "./chips.js";
+
+// Papers already cited anywhere on the map.
+function mapPapers() {
+  const seen = new Map();
+  for (const x of allClaims(store.S)) for (const ev of x.evidence || []) {
+    if (!paperRef(ev.src)) continue;
+    const o = seen.get(ev.src) || { src: ev.src, meta: null, label: "", onMap: true };
+    if (ev.meta && !o.meta) o.meta = ev.meta;
+    if (ev.label && !o.label) o.label = ev.label;
+    seen.set(ev.src, o);
+  }
+  for (const o of seen.values()) o.hay = normTitle((o.label || "") + " " + (o.meta ? o.meta.title + " " + (o.meta.authors || []).join(" ") + " " + venueShort(o.meta.venue) + " " + o.meta.year : o.src));
+  return [...seen.values()];
+}
+const knownPaper = src => mapPapers().find(o => o.src === src && o.meta) || null;
+// A suggestion -> a new evidence item. Online suggestions carry only a sketch of the details; the full ones are looked up.
+function paperEv(o, note) {
+  const ev = { src: o.src, note: note || "" };
+  if (o.meta && !o.online) ev.meta = JSON.parse(JSON.stringify(o.meta));
+  if (o.label) ev.label = o.label;
+  return ev;
+}
+function rankPapers(q) {
+  const qn = normTitle(q), toks = qn.split(" ").filter(Boolean); if (!toks.length) return [];
+  const pp = parsePaper(q);
+  if (pp) { const k = knownPaper(pp); return k ? [Object.assign({}, k, { strong: true })] : []; }
+  const out = [];
+  for (const o of mapPapers()) {
+    const words = " " + o.hay + " ";
+    if (!toks.every(tk => words.includes(" " + tk))) continue;
+    const title = normTitle(o.meta ? o.meta.title : ""), lab = normTitle(o.label);
+    let sc = toks.length;
+    if (title.startsWith(qn) || lab.startsWith(qn)) sc += 4;
+    if (title.includes(qn) || lab.includes(qn)) sc += 2;
+    const strong = qn.length >= 4 && (lab === qn || title === qn || (toks.length >= 3 && title.includes(qn) && qn.length >= 0.6 * title.length));
+    out.push(Object.assign({}, o, { score: sc, strong }));
+  }
+  return out.sort((x, y) => y.score - x.score).slice(0, 5);
+}
+
+// ---------- the suggestion list ----------
+const sugg = { el: null, input: null, items: [], k: -1, pending: false, seq: 0, timer: 0 };
+function showSugg(input) {
+  const q = input.value.trim().replace(/\s[·|—-]\s.*$/, "");
+  sugg.input = input;
+  if (q.length < 2) return closeSugg();
+  sugg.items = rankPapers(q); sugg.k = -1;
+  clearTimeout(sugg.timer);
+  sugg.pending = q.length >= 3 && !parsePaper(q) && !netMsg().startsWith("OpenAlex cannot");
+  if (sugg.pending) {
+    const seq = ++sugg.seq;
+    sugg.timer = setTimeout(async () => {
+      const list = await autocomplete(q).catch(() => []);
+      if (seq !== sugg.seq || sugg.input !== input || document.activeElement !== input) return;
+      const have = new Set(sugg.items.flatMap(o => [o.src, normTitle(o.meta && o.meta.title)]));
+      const onMap = new Map(mapPapers().map(o => [o.src.toLowerCase(), o]));
+      sugg.items = [...sugg.items, ...list.filter(o => !have.has(o.src) && !have.has(normTitle(o.meta.title)))
+        .map(o => onMap.get(o.src.toLowerCase()) || { ...o, online: true })].slice(0, 8);
+      sugg.pending = false; paintSugg(input, q);
+    }, 220);
+  }
+  paintSugg(input, q);
+}
+function paintSugg(input, q) {
+  if (!sugg.el) {
+    sugg.el = h("div", { class: "sugg", role: "listbox", id: "sugg-list" });
+    sugg.el.addEventListener("mousedown", e => e.preventDefault());
+    document.body.append(sugg.el);
+  }
+  input.setAttribute("aria-expanded", "true"); input.setAttribute("aria-controls", "sugg-list");
+  const rows = sugg.items.map((o, i) => {
+    const m = o.meta || {}, who = m.authors && m.authors.length ? citeWho({ authors: m.authors }) : "";
+    const vs = venueShort(m.venue) || (String(o.src).startsWith("arXiv:") ? "arXiv" : "");
+    return h("div", { class: "sg-item", role: "option", id: "sg-" + i, "aria-selected": String(i === sugg.k),
+        onclick: () => { sugg.k = i; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); },
+        onmousemove: () => setSugg(i) },
+      h("div", { class: "sg-title" }, o.label ? h("span", { class: "sg-label" }, o.label) : null, m.title || o.src),
+      h("div", { class: "sg-meta" }, [who, vs, m.year].filter(Boolean).join(" · "), o.onMap ? h("span", { class: "sg-on" }, "on the map") : null));
+  });
+  const hint = rows.length ? (sugg.pending ? "Searching for more papers… · ↑↓ to choose · Enter to add" : "↑↓ to choose · Enter to add")
+    : sugg.pending ? "Searching papers…"
+    : parsePaper(q) ? "Enter adds the link; its details are filled in from OpenAlex."
+    : netMsg() || "No paper matches. Enter looks the title up, or adds it as a text source.";
+  sugg.el.replaceChildren(...rows, h("div", { class: "sg-hint" }, hint));
+  const r = input.getBoundingClientRect(), W = Math.min(460, innerWidth - 24);
+  sugg.el.style.width = W + "px";
+  sugg.el.style.left = Math.max(12, Math.min(r.left, innerWidth - W - 12)) + "px";
+  sugg.el.classList.add("on");
+  const H = sugg.el.offsetHeight, below = r.bottom + 6 + H < innerHeight || r.top < H + 12;
+  sugg.el.style.top = (below ? r.bottom + 6 : r.top - H - 6) + "px";
+}
+function setSugg(i) {
+  sugg.k = i;
+  sugg.el.querySelectorAll(".sg-item").forEach((el, j) => el.setAttribute("aria-selected", String(j === i)));
+  if (sugg.input) sugg.input.setAttribute("aria-activedescendant", i >= 0 ? "sg-" + i : "");
+}
+function moveSugg(d) { const n = sugg.items.length; setSugg(sugg.k < 0 ? (d > 0 ? 0 : n - 1) : (sugg.k + d + n) % n); sugg.el.querySelector(`#sg-${sugg.k}`)?.scrollIntoView({ block: "nearest" }); }
+export function closeSugg() {
+  clearTimeout(sugg.timer); sugg.seq++;
+  if (sugg.el) sugg.el.classList.remove("on");
+  if (sugg.input) { sugg.input.setAttribute("aria-expanded", "false"); sugg.input.removeAttribute("aria-activedescendant"); }
+  sugg.items = []; sugg.k = -1; sugg.pending = false;
+}
+addEventListener("scroll", () => closeSugg(), { passive: true });
+
+// The "+" field of claim `c`. `refocus(cid)` puts the cursor back into the field after the card re-renders.
+export function sourceInput(c, refocus) {
+  return h("input", { class: "evadd", id: "ev-" + c.id, placeholder: "+", autocomplete: "off",
+    role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
+    "aria-label": "Add a source: type part of a paper title, an author, a name you gave a paper, a link, or a report name", title: "Add a source",
+    onfocus: e => { e.target.placeholder = "Type a paper title, author or link, or a report name"; },
+    onblur: e => { e.target.placeholder = "+"; setTimeout(() => { if (document.activeElement !== e.target) closeSugg(); }, 120); },
+    oninput: e => showSugg(e.target),
+    onkeydown: e => {
+      if (sugg.el && sugg.input === e.target && sugg.items.length) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); moveSugg(e.key === "ArrowDown" ? 1 : -1); return; }
+        if (e.key === "Escape") { e.preventDefault(); closeSugg(); return; }
+      }
+      if (e.key !== "Enter" || !e.target.value.trim()) return;
+      e.preventDefault();
+      const raw = e.target.value.trim(), cut = raw.search(/\s[·|—-]\s/);
+      const ev = cut > 0 ? { src: raw.slice(0, cut).trim(), note: raw.slice(cut + 3).trim() } : { src: raw, note: "" };
+      const add = x => {
+        closeSugg(); const cc = claimRef(store.S, c.id)?.c; if (!cc) return;
+        if (cc.evidence.some(y => y.src === x.src)) { toast("That source is already on this claim"); return; }
+        act(() => cc.evidence.push(x)); refocus(c.id);
+        if (paperRef(x.src) && !x.meta) lookupPaper(x.src);
+      };
+      // 1. A highlighted suggestion, or a top suggestion that clearly is what was typed.
+      const pick = sugg.input === e.target ? (sugg.items[sugg.k] || (sugg.items[0] && sugg.items[0].strong ? sugg.items[0] : null)) : null;
+      if (pick) { add(paperEv(pick, ev.note)); return; }
+      // 2. A link or id: papers already on the map get their details at once.
+      const pp = parsePaper(ev.src);
+      if (pp) { const known = knownPaper(pp); add(known ? paperEv(known, ev.note) : { src: pp, note: ev.note }); return; }
+      // 3. Short text is a free-text source; a longer text is looked up as a title or a pasted reference.
+      if (normTitle(ev.src).split(" ").length < 3) { add(ev); return; }
+      const inp = e.target; inp.disabled = true; inp.value = ""; inp.placeholder = "Searching for the paper…"; closeSugg();
+      findByText(ev.src).catch(() => null).then(f => {
+        inp.disabled = false; inp.placeholder = "+";
+        if (f) { add({ src: f.src, note: ev.note, meta: f.meta }); toast("Found: " + f.meta.title); }
+        else { add(ev); toast(netMsg() || "No matching paper found, so it was added as a text source"); }
+      });
+    } });
+}

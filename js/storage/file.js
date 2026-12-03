@@ -1,0 +1,55 @@
+// Maps as files: export to .json, import from .json, and the outline as Markdown.
+
+import { KINDS, SNAME, labelOf } from "../state/model.js";
+import { SCHEMA_VERSION } from "../state/schema.js";
+import { richMd, richOf } from "../ui/richtext.js";
+import { citeWho } from "../refs/parse.js";
+
+// The map as the text of a .json file. `savedAt` records when it was exported.
+export function exportText(S) {
+  const out = { schemaVersion: SCHEMA_VERSION, ...JSON.parse(JSON.stringify(S)), savedAt: new Date().toISOString() };
+  return JSON.stringify(out, null, 2) + "\n";
+}
+
+export function fileNameFor(S) {
+  const base = String(S.title || "map").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "map";
+  return base + ".json";
+}
+
+export function download(name, text, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Ask for a .json file; resolves to its text, or null if nothing was chosen.
+export function pickFile() {
+  return new Promise(resolve => {
+    const inp = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
+    inp.addEventListener("change", async () => resolve(inp.files[0] ? await inp.files[0].text() : null));
+    inp.addEventListener("cancel", () => resolve(null));
+    inp.click();
+  });
+}
+
+// The whole map as a Markdown outline (for pasting into a document or a chat).
+export function outlineText(S) {
+  const out = [`# ${S.title}`, "", `Thesis: ${richMd(richOf(S, "thesisHtml", "thesis"))}`, ""];
+  for (const kind of Object.keys(KINDS)) {
+    const secs = S.sections.filter(x => x.kind === kind); if (!secs.length) continue;
+    out.push(`## ${KINDS[kind]}`, "");
+    for (const sec of secs) {
+      out.push(`### ${labelOf(S, sec)}. ${sec.title}`);
+      if (sec.purpose) out.push(`_Point:_ ${richMd(richOf(sec, "purposeHtml", "purpose"))}`);
+      for (const c of sec.claims) {
+        out.push(`- [${SNAME[c.status]}] ${richMd(richOf(c, "html", "text"))}${c.where ? ` (${c.where})` : ""}`);
+        for (const ev of c.evidence) out.push(`  - ${ev.meta ? `${citeWho(ev.meta)} ${ev.meta.year}, "${ev.meta.title}"${ev.meta.venue ? ", " + ev.meta.venue : ""}, ` : ""}${ev.src}${ev.note ? " · " + ev.note : ""}`);
+        if (c.fix) out.push(`  - would fix it: ${c.fix}`);
+        if (c.note) out.push(`  - note: ${c.note}`);
+      }
+      out.push("");
+    }
+  }
+  return out.join("\n");
+}

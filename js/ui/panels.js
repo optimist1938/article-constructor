@@ -1,0 +1,102 @@
+// The overview panels: the coloured bar with its legend, the dial, the section list (rail) and the Gaps list (queue).
+// All of them count the open section, or the whole paper when "General · all gaps" is chosen (store.gapScope).
+
+import { h, s } from "./dom.js";
+import { store, act } from "../state/store.js";
+import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid } from "../state/model.js";
+import { els, select, paintScope } from "./render.js";
+
+const scopeClaims = () => store.gapScope === "all" ? allClaims(store.S) : (secById(store.S, store.sel) || { claims: [] }).claims;
+function scopeName() {
+  const x = secById(store.S, store.sel);
+  return store.gapScope === "all" || !x ? "whole paper" : (x.kind === "main" ? "§" : "") + labelOf(store.S, x) + " " + (x.title || "Untitled");
+}
+
+export function paintSpectrum() {
+  const cl = scopeClaims(), c = counts(cl), n = cl.length || 1;
+  els.bar.replaceChildren(...STATUS.map(k => h("span", { style: `width:${(c[k] / n) * 100}%;background:var(--${k})` })));
+  els.legend.replaceChildren(
+    ...STATUS.map(k => h("span", {}, h("i", { class: "sw", style: `background:var(--${k})` }), h("b", {}, c[k]), " " + SNAME[k].toLowerCase())),
+    h("span", {}, h("b", {}, cl.length), " claims"), h("span", { class: "lg-scope" }, "in " + scopeName()));
+}
+
+// ---------- dial: outer ring = main text, inner ring = appendix; arcs coloured by status ----------
+function arc(cx, cy, r0, r1, a0, a1) {
+  const p = (r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  const [x0, y0] = p(r1, a0), [x1, y1] = p(r1, a1), [x2, y2] = p(r0, a1), [x3, y3] = p(r0, a0);
+  return `M${x0} ${y0}A${r1} ${r1} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r0} ${r0} 0 ${large} 0 ${x3} ${y3}Z`;
+}
+export function paintDial() {
+  const S = store.S, C = 170, svg = s("svg", { viewBox: "0 0 340 340", role: "img", "aria-label": "Overview of the paper: sections coloured by status" });
+  for (const r of [40, 60, 100, 150, 162]) svg.append(s("circle", { cx: C, cy: C, r, fill: "none", stroke: "var(--rule)", "stroke-width": .6, "stroke-dasharray": r > 150 ? "1 3" : "" }));
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; svg.append(s("line", { x1: C + 30 * Math.cos(a), y1: C + 30 * Math.sin(a), x2: C + 166 * Math.cos(a), y2: C + 166 * Math.sin(a), stroke: "var(--rule)", "stroke-width": .4 })); }
+  const rings = [{ kind: "main", r0: 112, r1: 148 }, { kind: "appendix", r0: 66, r1: 98 }];
+  for (const R of rings) {
+    const secs = S.sections.filter(x => x.kind === R.kind);
+    const total = secs.reduce((t, x) => t + Math.max(1, x.claims.length), 0) || 1;
+    const gap = secs.length > 1 ? 0.035 : 0;
+    let a = -Math.PI / 2;
+    for (const sec of secs) {
+      const span = (Math.max(1, sec.claims.length) / total) * Math.PI * 2;
+      const a0 = a + gap / 2, a1 = a + span - gap / 2 - (secs.length === 1 ? 1e-4 : 0), on = sec.id === store.sel;
+      const g = s("g", { class: "seg", tabindex: 0, role: "button", "aria-label": `${labelOf(S, sec)} ${sec.title}`,
+        onclick: () => select(sec.id), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(sec.id); } } });
+      g.append(s("title", {}, `${labelOf(S, sec)}. ${sec.title}`));
+      const r0 = R.r0, r1 = R.r1 + (on ? 7 : 0);
+      if (!sec.claims.length) g.append(s("path", { d: arc(C, C, r0, r1, a0, a1), fill: "var(--wash)", stroke: "var(--rule)" }));
+      else {
+        const c = counts(sec.claims), n = sec.claims.length; let b = a0;
+        for (const k of STATUS) { if (!c[k]) continue; const e = b + (a1 - a0) * c[k] / n; g.append(s("path", { d: arc(C, C, r0, r1, b, e), fill: `var(--${k})`, opacity: on ? 1 : .78 })); b = e; }
+      }
+      if (on) g.append(s("path", { d: arc(C, C, r0 - 3, r1 + 3, a0 - .01, a1 + .01), fill: "none", stroke: "var(--ink)", "stroke-width": 1.6 }));
+      if (R.kind === "main") { const m = (a0 + a1) / 2; g.append(s("text", { x: C + 158 * Math.cos(m), y: C + 158 * Math.sin(m) + 3, "text-anchor": "middle", class: "ringlbl" }, labelOf(S, sec))); }
+      svg.append(g); a += span;
+    }
+  }
+  const c = counts(scopeClaims());
+  svg.append(s("text", { x: C, y: C + 6, "text-anchor": "middle", class: "ctr-n" }, c.missing));
+  svg.append(s("text", { x: C, y: C + 24, "text-anchor": "middle", class: "ctr-s" }, "MISSING"));
+  svg.append(s("text", { x: C, y: C - 30, "text-anchor": "middle", class: "ctr-s" }, `${c.shaky} SHAKY`));
+  els.dial.replaceChildren(svg);
+}
+
+// ---------- rail: the list of sections ----------
+function addSection(kind) {
+  const id = uid(kind[0]);
+  act(() => { store.S.sections.push({ id, kind, title: "New section", purpose: "", claims: [] }); store.sel = id; store.gapScope = "sec"; });
+  requestAnimationFrame(() => { const t = document.getElementById("stitle-" + id); t?.focus(); t?.select(); });
+}
+const mini = list => { const c = counts(list), n = list.length || 1; return h("span", { class: "mini" }, ...STATUS.map(k => h("span", { style: `width:${c[k] / n * 100}%;background:var(--${k})` }))); };
+export function paintRail() {
+  const S = store.S;
+  const groups = Object.keys(KINDS).map(kind => [
+    h("div", { class: "railgrp" }, KINDS[kind], h("button", { onclick: () => addSection(kind), "aria-label": "Add a section to " + KINDS[kind] }, "+ add")),
+    ...S.sections.filter(x => x.kind === kind).map(sec =>
+      h("button", { class: "ritem", "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), onclick: () => { store.gapScope = "sec"; select(sec.id); } },
+        h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" }, sec.title || "Untitled"), mini(sec.claims)))]);
+  const gen = h("button", { class: "ritem gen", "aria-current": String(store.gapScope === "all"), title: "All shaky, missing and open claims of the paper",
+      onclick: () => { store.gapScope = "all"; paintScope(); } },
+    h("span", { class: "rlab" }, "∑"), h("span", { class: "rname" }, "General · all gaps"), mini(allClaims(S)));
+  els.rail.replaceChildren(gen, ...groups.flat());
+}
+
+// ---------- queue: the Gaps list ----------
+export function paintQueue() {
+  const S = store.S, all = store.gapScope === "all", secs = all ? S.sections : [secById(S, store.sel)].filter(Boolean);
+  const items = k => secs.flatMap(sec => sec.claims.map((c, i) => ({ sec, c, n: i + 1 })).filter(x => x.c.status === k));
+  const block = k => {
+    const list = items(k);
+    return [h("div", { class: `qgrp ${k}` }, `${k === "question" ? "Open questions" : SNAME[k]} · ${list.length}`),
+      ...list.map(({ sec, c, n }) => h("button", { class: "qitem", onclick: () => select(sec.id, c.id) },
+        h("span", { class: "rlab" }, all ? labelOf(S, sec) : n),
+        h("span", {}, c.text || "(empty claim)", c.fix && h("span", { class: "qfix" }, "Fix: " + c.fix))))];
+  };
+  const tot = counts(allClaims(S)), here = items("missing").length + items("shaky").length + items("question").length;
+  const sw = h("div", { class: "qscope", role: "group", "aria-label": "Show gaps of" },
+    h("button", { "aria-pressed": String(!all), onclick: () => { store.gapScope = "sec"; paintScope(); } }, "This section"),
+    h("button", { "aria-pressed": String(all), onclick: () => { store.gapScope = "all"; paintScope(); } }, `All · ${tot.missing + tot.shaky + tot.question}`));
+  els.queue.replaceChildren(h("h2", {}, "Gaps"), h("div", { class: "qwhere" }, scopeName()), sw,
+    h("p", {}, S.mode === "plan" ? "Claims still to be backed in your paper." : S.mode === "review" ? "Points the authors should answer, with what would fix each." : "Claims the paper supports weakly or not at all."),
+    ...(here ? [...block("missing"), ...block("shaky"), ...block("question")] : [h("div", { class: "qnone" }, all ? "No shaky, missing or open claims." : "Nothing shaky, missing or open in this section.")]));
+}

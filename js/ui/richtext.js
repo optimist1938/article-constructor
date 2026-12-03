@@ -1,0 +1,134 @@
+// Rich text fields (thesis, section point, claim text) and the formatting toolbar shown over a selection.
+// Stored as a small, cleaned HTML subset: <b> <i> <u> <s> <br> and <span class="tc-* hc-*"> (text colour, highlight).
+// The plain text is stored next to it (`text`, `thesis`, `purpose`) for the section list, the Gaps list and search.
+
+import { h } from "./dom.js";
+import { snapshot, endTyping } from "../state/store.js";
+
+const TC = { ink: "#010203", red: "#e03131", orange: "#e8590c", green: "#2f9e44", blue: "#1971c2", violet: "#7048e8" };
+const HC = { yellow: "#ffec99", green: "#b2f2bb", pink: "#ffc9c9", blue: "#a5d8ff" };
+
+export const esc = x => String(x).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+export const plainToRich = x => esc(x || "").replace(/\n/g, "<br>");
+// The rich HTML of a field: the stored HTML (`o[hk]`) if any, else the plain text (`o[tk]`) escaped.
+export const richOf = (o, hk, tk) => o[hk] != null ? o[hk] : plainToRich(o[tk]);
+
+const normColor = v => { const d = document.createElement("i"); d.style.color = v; return d.style.color; };
+const colorMaps = {};
+function colorName(v, map) {
+  const key = map === TC ? "tc" : "hc";
+  if (!colorMaps[key]) { colorMaps[key] = {}; for (const [k, x] of Object.entries(map)) colorMaps[key][normColor(x)] = k; }
+  return v ? colorMaps[key][normColor(v)] || "" : "";
+}
+
+// Turn whatever the browser put in a contenteditable field into the stored HTML subset.
+export function cleanRich(root) {
+  const out = [];
+  const walk = n => {
+    for (const k of n.childNodes) {
+      if (k.nodeType === 3) { out.push(esc(k.nodeValue)); continue; }
+      if (k.nodeType !== 1) continue;
+      const tag = k.tagName;
+      if (tag === "BR") { out.push("<br>"); continue; }
+      if (tag === "DIV" || tag === "P") { if (out.length && out.at(-1) !== "<br>") out.push("<br>"); walk(k); continue; }
+      const tags = [], cls = [...k.classList].filter(c => /^(tc|hc)-[a-z]+$/.test(c));
+      const w = { B: "b", STRONG: "b", I: "i", EM: "i", U: "u", S: "s", STRIKE: "s", DEL: "s" }[tag]; if (w) tags.push(w);
+      const st = k.style;
+      if (st && (st.fontWeight === "bold" || +st.fontWeight >= 600)) tags.push("b");
+      if (st && st.fontStyle === "italic") tags.push("i");
+      const tc = colorName(k.getAttribute("color") || (st && st.color), TC); if (tc) cls.push("tc-" + tc);
+      const hc = colorName(st && st.backgroundColor, HC); if (hc) cls.push("hc-" + hc);
+      const open = tags.map(x => `<${x}>`).join("") + (cls.length ? `<span class="${cls.join(" ")}">` : "");
+      const close = (cls.length ? "</span>" : "") + tags.reverse().map(x => `</${x}>`).join("");
+      out.push(open); walk(k); out.push(close);
+    }
+  };
+  walk(root);
+  return out.join("").replace(/(<br>)+$/, "");
+}
+
+// Stored HTML -> Markdown-ish plain text (for the outline export).
+export function richMd(html) {
+  const d = document.createElement("div");
+  d.innerHTML = html.replace(/<\/?b>/g, "**").replace(/<\/?i>/g, "*").replace(/<\/?s>/g, "~~").replace(/<br>/g, "\n");
+  return d.textContent;
+}
+
+// A rich text field. `snapKey` names the undo step that typing in it makes; onchange(html, plainText) gets each edit.
+export function richField({ id, cls, html, placeholder, label, snapKey, onchange }) {
+  const el = h("div", { class: cls + " rich", id, contenteditable: "true", role: "textbox", "aria-multiline": "true",
+    "aria-label": label, "data-ph": placeholder || "",
+    onfocus: () => endTyping(),
+    oninput: () => {
+      if (!el.textContent && el.innerHTML) el.innerHTML = "";
+      snapshot(snapKey);
+      onchange(cleanRich(el), el.innerText.replace(/\n+$/, ""));
+    },
+    onkeydown: e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); document.execCommand("insertLineBreak"); } },
+    onpaste: e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); } });
+  el.innerHTML = html;
+  return el;
+}
+
+// A plain one-line or multi-line field with the same undo behaviour. Textareas grow with their text.
+export function plainField(tag, { snapKey, oninput, ...attrs }) {
+  const el = h(tag, { ...attrs, onfocus: () => endTyping(), oninput: e => { snapshot(snapKey); oninput(e); autosize(el); } });
+  if (tag === "textarea") requestAnimationFrame(() => autosize(el));
+  return el;
+}
+// Grow a textarea to fit its text, for browsers without CSS `field-sizing: content`.
+export function autosize(t) {
+  if (t.tagName !== "TEXTAREA" || (CSS.supports && CSS.supports("field-sizing", "content"))) return;
+  t.style.height = "auto"; t.style.height = t.scrollHeight + "px";
+}
+
+// ---------- the toolbar over a selection ----------
+const fmtBar = h("div", { class: "fmtbar", role: "toolbar", "aria-label": "Format text", hidden: true });
+{
+  const btn = (label, title, run, extra = {}) => h("button", { type: "button", title, "aria-label": title, ...extra,
+    onmousedown: e => e.preventDefault(),
+    onclick: () => { document.execCommand("styleWithCSS", false, false); run(); placeBar(); } }, label);
+  const sep = () => h("span", { class: "sep" });
+  fmtBar.append(
+    btn(h("b", {}, "B"), "Bold (⌘B)", () => document.execCommand("bold"), { "data-cmd": "bold" }),
+    btn(h("i", { style: "font-style:italic!important" }, "I"), "Italic (⌘I)", () => document.execCommand("italic"), { "data-cmd": "italic" }),
+    btn(h("u", {}, "U"), "Underline (⌘U)", () => document.execCommand("underline"), { "data-cmd": "underline" }),
+    btn(h("s", {}, "S"), "Strikethrough", () => document.execCommand("strikeThrough"), { "data-cmd": "strikeThrough" }),
+    sep(),
+    ...Object.keys(TC).map(k => btn(h("span", { class: "tcol", style: `color:var(${k === "ink" ? "--ink" : "--t-" + k})` }, "A"),
+      k === "ink" ? "Default text colour" : k[0].toUpperCase() + k.slice(1) + " text", () => document.execCommand("foreColor", false, TC[k]))),
+    sep(),
+    ...Object.keys(HC).map(k => btn(h("span", { class: "sw", style: `background:var(--h-${k})` }),
+      k[0].toUpperCase() + k.slice(1) + " highlight", () => document.execCommand("backColor", false, HC[k]))),
+    sep(),
+    btn("⌫", "Clear formatting", () => {
+      document.execCommand("removeFormat");
+      const sl = getSelection(); if (!sl.rangeCount) return;
+      const rg = sl.getRangeAt(0), field = (rg.commonAncestorContainer.nodeType === 1 ? rg.commonAncestorContainer : rg.commonAncestorContainer.parentElement).closest(".rich");
+      if (!field) return;
+      const spans = [...field.querySelectorAll("span, font")].filter(sp => rg.intersectsNode(sp));
+      if (!spans.length) return;
+      const first = rg.startContainer, so = rg.startOffset, last = rg.endContainer, eo = rg.endOffset;
+      for (const sp of spans) sp.replaceWith(...sp.childNodes);
+      try { const r2 = document.createRange(); r2.setStart(first, so); r2.setEnd(last, eo); sl.removeAllRanges(); sl.addRange(r2); } catch (e) {}
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }));
+  document.body.append(fmtBar);
+}
+function placeBar() {
+  const sl = getSelection();
+  const field = sl.rangeCount && !sl.isCollapsed && sl.anchorNode && (sl.anchorNode.nodeType === 1 ? sl.anchorNode : sl.anchorNode.parentElement)?.closest(".rich");
+  if (!field || !field.contains(sl.focusNode)) { fmtBar.hidden = true; return; }
+  fmtBar.hidden = false;
+  fmtBar.querySelectorAll("[data-cmd]").forEach(b => b.setAttribute("aria-pressed", String(document.queryCommandState(b.dataset.cmd))));
+  const r = sl.getRangeAt(0).getBoundingClientRect(), bw = fmtBar.offsetWidth, bh = fmtBar.offsetHeight;
+  const touch = matchMedia("(pointer: coarse)").matches;   // phones show their own menu above the selection
+  let top = touch ? r.bottom + 10 : r.top - bh - 8;
+  if (top < 8) top = r.bottom + 8;
+  if (top + bh > innerHeight - 8) top = Math.max(8, r.top - bh - 8);
+  fmtBar.style.top = top + "px";
+  fmtBar.style.left = Math.max(8, Math.min(innerWidth - bw - 8, r.left + r.width / 2 - bw / 2)) + "px";
+}
+document.addEventListener("selectionchange", placeBar);
+addEventListener("scroll", () => { if (!fmtBar.hidden) placeBar(); }, true);
+addEventListener("resize", () => { if (!fmtBar.hidden) placeBar(); });
