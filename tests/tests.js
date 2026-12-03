@@ -109,7 +109,7 @@ const tests = {
     $("#add-claim").click(); await frames(3);
     const list = S().sections[0].claims, c = list.at(-1);
     eq(list.length, before + 1, "claim count");
-    eq(c.status, "missing", "new claim status");
+    eq(c.status, "backed", "new claims start backed (green)");
     const field = D.getElementById("ct-" + c.id);
     assert(D.activeElement === field, "the new claim's text has the cursor");
     field.textContent = "A new claim"; field.dispatchEvent(new W.Event("input", { bubbles: true }));
@@ -145,6 +145,23 @@ const tests = {
     eq([...D.querySelectorAll(".ritem[data-sid] .rlab")].map(x => x.textContent), ["1", "2"], "numbers follow the order");
     await drag($('.ritem[data-sid="s2"]'), () => { const r = $('.ritem[data-sid="s1"]').getBoundingClientRect(); return { x: r.left + 20, y: r.bottom - 3 }; });
     eq(S().sections.map(x => x.id), ["s1", "s2"], "dragged below, it comes after");
+  },
+  "delete a section from the list, at once, and undo": async () => {
+    await fresh();
+    D.querySelector('.ritem[data-sid="s2"] .rdel').click(); await frames();
+    eq(S().sections.map(x => x.id), ["s1"], "deleted without asking");
+    W.document.querySelector(".toast button").click(); await frames();
+    eq(S().sections.map(x => x.id), ["s1", "s2"], "Undo brings it back");
+  },
+  "a formula keeps its source in the text": async () => {
+    await fresh();
+    const f = D.getElementById("ct-b"); f.focus();
+    const r = D.createRange(); r.selectNodeContents(f); r.collapse(false); W.getSelection().removeAllRanges(); W.getSelection().addRange(r);
+    for (const ch of " $x^2$") D.execCommand("insertText", false, ch);
+    await frames();
+    assert(f.querySelector(".mx"), "the formula is drawn as a tag");
+    eq(claim("b").text, "Claim B $x^2$", "the text keeps the formula's source");
+    eq(claim("b").html, "Claim B $x^2$", "and so does the formatted text");
   },
   "add a reference": async () => {
     await fresh();

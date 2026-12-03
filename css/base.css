@@ -62,9 +62,14 @@ button{cursor:pointer}
 .rail{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:8px}
 .railgrp{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);padding:10px 8px 4px;display:flex;justify-content:space-between;align-items:center}
 .railgrp button{border:0;background:none;font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:0;text-transform:none;padding:2px 4px}
-.ritem{display:grid;grid-template-columns:34px minmax(0,1fr) 46px;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px}
+.ritem{display:grid;grid-template-columns:34px minmax(0,1fr) 46px 14px;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px}
 .ritem:hover{background:var(--wash)}
 .ritem.dragging{opacity:.45}
+.rdel{opacity:0;color:var(--ink-3);font-size:15px;line-height:1;text-align:center;cursor:pointer;transition:opacity .12s}
+.ritem:hover .rdel{opacity:1}
+.rdel:hover{color:var(--missing)}
+.ritem[aria-current="true"] .rdel{color:inherit}
+@media (hover:none){.rdel{opacity:.5}}
 .raildragging,.raildragging *{cursor:grabbing!important;user-select:none}
 .rail-bar{position:fixed;z-index:40;height:3px;border-radius:2px;background:var(--accent);pointer-events:none}
 .ritem[aria-current="true"]{background:var(--ink);color:var(--paper)}
@@ -262,6 +267,14 @@ button{cursor:pointer}
   border-top:3px solid var(--arx);border-radius:8px;padding:12px 14px 11px;box-shadow:0 12px 32px rgba(10,14,25,.18);display:grid;gap:6px;
   opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s;pointer-events:none}
 .refcard.on{opacity:1;transform:none;pointer-events:auto}
+.mx{cursor:pointer;border-radius:3px;color:inherit}
+.mx:hover{background:var(--wash)}
+.mx svg{display:inline-block;overflow:visible}
+.mx.display{display:block;text-align:center;margin:.3em 0}
+.mx.wait,.mx.err{font-family:var(--mono);font-size:.9em;color:var(--ink-3)}
+.mx.err{color:var(--missing);text-decoration:underline wavy;text-underline-offset:3px}
+.mx-src{font-family:var(--mono);font-size:.92em;background:var(--wash);border-radius:3px;padding:0 2px}
+[data-skin="sketch"] .mx svg{filter:url(#mx-wobble)}
 .reftip{position:fixed;z-index:60;max-width:min(420px,calc(100vw - 16px));padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--paper);font-size:12px;line-height:1.3;pointer-events:none;opacity:0;transition:opacity .1s}
 .reftip.on{opacity:1}
 .refcard .rc-top{display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;color:var(--ink-3);text-transform:uppercase}

@@ -4,7 +4,7 @@ Show a research paper as a map of its argument: the claims it makes, the evidenc
 
 ![A reading map of "Attention Is All You Need" in the Sketch look](docs/screenshot.png)
 
-- The paper is a list of **sections**: main text (numbered), appendix (lettered) and a parking lot for ideas not yet placed. Drag a section in the list on the left to move it; its number follows its place, and dropped under another heading it becomes that kind of section.
+- The paper is a list of **sections**: main text (numbered), appendix (lettered) and a parking lot for ideas not yet placed. New claims start as *backed* (green). Drag a section in the list on the left to move it; hover a section there and click **×** to delete it (Undo brings it back); its number follows its place, and dropped under another heading it becomes that kind of section.
 - Each section holds **claim cards**, and every claim has a status:
   - **backed:** the evidence exists.
   - **shaky:** the evidence is weak or disputed.
@@ -15,6 +15,7 @@ Show a research paper as a map of its argument: the claims it makes, the evidenc
 - **Your own ideas:** in the **+** field, type the idea and press **Shift+Enter**, or click **Add … as my own idea** under the suggestions. It shows as a chip like a paper's, with an *idea* badge; click the badge to choose a venue (ICML, NeurIPS, a workshop…). Plain Enter works as before.
 - Each claim can also record **where** the paper supports it (page, section, figure) and **what would fix** a gap.
 - **Comments:** any card, whatever its status, can carry a comment saying what bothers you about it. Hover a card and click **comment** (the little speech bubble); the comment shows as a bubble under the card, and the Gaps list collects all comments under **Comments**. Type **@** in a comment to mention a paper from the map or from OpenAlex: it shows as a tag with the paper's title, right in the text you are typing. Edit the name inside the tag to call the paper something shorter; every name you give a paper is remembered on the map, so typing **@** and that name finds it again, and one paper can have several names. Hover a tag for the paper's full name.
+- **Formulas:** type Typst math between dollar signs, `$x^2 + y^2$`, in a claim, the thesis, a section's point or a comment, and it is drawn as a formula as soon as you type the closing `$`; `$ x^2 $` (spaces inside) gets a line of its own. Click a formula to edit its source. In the Sketch look, letters and digits in formulas are hand-written. The text keeps the source, so the outline and exports show `$x^2$`. `\$` is a plain dollar sign.
 - **Formatting:** select text in a claim, the thesis or a section's point to make it bold, italic, underlined or struck through, or to colour or highlight it. A colour covers only the selected text, and the bar marks the colour already there; click it again to take it off.
 - The **dial**, the **coloured bar** and the **Gaps** list show what is shaky, missing or open, for the open section or the whole paper ("General · all gaps").
 - **Undo and redo** (⌘Z / ⌘⇧Z, or the ↶ ↷ buttons), two looks (**Clean** and **Sketch**), light and dark.
@@ -68,7 +69,7 @@ Paper details and suggestions come from the OpenAlex API, called straight from t
 
 A visitor can add their own free OpenAlex key under **Settings**. It is stored only in their browser and sent only with their own requests. The site ships no key.
 
-The page loads no fonts or scripts from other sites. The fonts named in the CSS are used when installed on the reader's computer; otherwise system fonts stand in.
+Formulas use the Typst compiler (typst.ts, WebAssembly) and the Patrick Hand font, loaded from the jsDelivr CDN the first time a formula appears; a map without formulas loads nothing from there. Apart from that, the page loads no fonts or scripts from other sites. The fonts named in the CSS are used when installed on the reader's computer; otherwise system fonts stand in.
 
 ## The map format
 
@@ -122,6 +123,7 @@ No build step and no dependencies: plain ES modules, CSS and JSON.
 | `js/storage/url.js` | Opening a map from a web address (`?map=`). |
 | `js/ui/dom.js` | Small DOM helpers: elements, toasts, dialogs. |
 | `js/ui/richtext.js` | Rich text fields and the formatting toolbar. |
+| `js/ui/math.js` | Typst formulas: loading the compiler, drawing `$…$`, editing a formula in place. |
 | `js/ui/render.js` | The page shell and repainting; opening a section. |
 | `js/ui/panels.js` | The bar and legend, the dial, the section list and the Gaps list. |
 | `js/grid/sheet.js` | The open section and its claim cards. |

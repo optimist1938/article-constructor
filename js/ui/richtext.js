@@ -4,6 +4,7 @@
 
 import { h } from "./dom.js";
 import { snapshot, endTyping } from "../state/store.js";
+import { mathField } from "./math.js";
 
 const TC = { ink: "#010203", red: "#e03131", orange: "#e8590c", green: "#2f9e44", blue: "#1971c2", violet: "#7048e8" };
 const HC = { yellow: "#ffec99", green: "#b2f2bb", pink: "#ffc9c9", blue: "#a5d8ff" };
@@ -30,6 +31,7 @@ export function cleanRich(root) {
       if (k.nodeType !== 1) continue;
       const tag = k.tagName;
       if (tag === "BR") { out.push("<br>"); continue; }
+      if (k.classList.contains("mx")) { out.push(esc(k.dataset.src)); continue; }   // a drawn formula: its "$…$" source
       if (tag === "DIV" || tag === "P") { if (out.length && out.at(-1) !== "<br>") out.push("<br>"); walk(k); continue; }
       const tags = [], cls = [...k.classList].filter(c => /^(tc|hc)-[a-z]+$/.test(c));
       const w = { B: "b", STRONG: "b", I: "i", EM: "i", U: "u", S: "s", STRIKE: "s", DEL: "s" }[tag]; if (w) tags.push(w);
@@ -62,13 +64,21 @@ export function richField({ id, cls, html, placeholder, label, snapKey, onchange
     oninput: () => {
       if (!el.textContent && el.innerHTML) el.innerHTML = "";
       snapshot(snapKey);
-      onchange(cleanRich(el), el.innerText.replace(/\n+$/, ""));
+      const html = cleanRich(el);
+      onchange(html, richPlain(html));
     },
     onbeforeinput: e => { if (e.inputType === "insertText" && e.data && leaveColour(el, e.data)) e.preventDefault(); },
     onkeydown: e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); document.execCommand("insertLineBreak"); } },
     onpaste: e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); } });
   el.innerHTML = html;
+  mathField(el);
   return el;
+}
+// Stored HTML -> its plain text (formulas as their "$…$" source).
+export function richPlain(html) {
+  const d = document.createElement("div");
+  d.innerHTML = html.replace(/<br>/g, "\n");
+  return d.textContent.replace(/\n+$/, "");
 }
 
 // Does this element carry a text colour (kind "tc") or highlight ("hc"), the named one or any?

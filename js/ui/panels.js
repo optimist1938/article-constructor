@@ -1,8 +1,8 @@
 // The overview panels: the coloured bar with its legend, the dial, the section list (rail) and the Gaps list (queue).
 // All of them count the open section, or the whole paper when "General · all gaps" is chosen (store.gapScope).
 
-import { h, s, bubbleIcon } from "./dom.js";
-import { store, act } from "../state/store.js";
+import { h, s, bubbleIcon, toast } from "./dom.js";
+import { store, act, undo } from "../state/store.js";
 import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid } from "../state/model.js";
 import { els, select, paintScope } from "./render.js";
 
@@ -71,7 +71,7 @@ const mini = list => { const c = counts(list), n = list.length || 1; return h("s
 // Drag a section in the list to move it. Its number follows its new place; dropped under another heading
 // (Main text, Appendix, Parking lot) it becomes that kind of section.
 function railDrag(e, sec) {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || e.target.closest(".rdel")) return;
   const item = e.currentTarget, y0 = e.clientY;
   let on = false, bar = null, drop = null;
   const place = y => {
@@ -103,6 +103,19 @@ function railDrag(e, sec) {
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
 }
+// Delete a section straight away (Undo brings it back). Arrows from its claims into other sections go with it.
+export function deleteSection(sec) {
+  const S = store.S;
+  if (S.sections.length === 1) { toast("A map keeps at least one section"); return; }
+  const idx = S.sections.indexOf(sec), name = (sec.kind === "main" ? "§" : "") + labelOf(S, sec) + " " + (sec.title || "Untitled");
+  act(() => {
+    const gone = new Set(sec.claims.map(c => c.id));
+    S.sections.splice(idx, 1);
+    for (const x of allClaims(S)) x.from = (x.from || []).filter(id => !gone.has(id));
+    if (store.sel === sec.id) store.sel = (S.sections[Math.max(0, idx - 1)] || S.sections[0])?.id;
+  });
+  toast(`Deleted ${name}`, "Undo", undo);
+}
 // Put a section before another (by id), or last among its kind when `before` is empty.
 export function moveSection(sec, kind, before) {
   const S = store.S;
@@ -122,7 +135,9 @@ export function paintRail() {
     ...S.sections.filter(x => x.kind === kind).map(sec =>
       h("button", { class: "ritem", "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Drag to move the section",
           onclick: () => { store.gapScope = "sec"; select(sec.id); }, onpointerdown: e => railDrag(e, sec) },
-        h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" }, sec.title || "Untitled"), mini(sec.claims)))]);
+        h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" }, sec.title || "Untitled"), mini(sec.claims),
+        h("span", { class: "rdel", role: "button", "aria-label": "Delete this section", title: "Delete this section",
+          onclick: e => { e.stopPropagation(); deleteSection(sec); } }, "×")))]);
   const gen = h("button", { class: "ritem gen", "aria-current": String(store.gapScope === "all"), title: "All shaky, missing and open claims of the paper",
       onclick: () => { store.gapScope = "all"; paintScope(); } },
     h("span", { class: "rlab" }, "∑"), h("span", { class: "rname" }, "General · all gaps"), mini(allClaims(S)));

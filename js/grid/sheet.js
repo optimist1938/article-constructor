@@ -5,10 +5,12 @@ import { store, act, changed, undo, snapshot, endTyping } from "../state/store.j
 import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf } from "../state/model.js";
 import { richField, richOf, plainField } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
+import { mathField } from "../ui/math.js";
 import { citeBlock, showTip, hideTip, hideRef } from "../refs/chips.js";
 import { sourceInput, mentionInput } from "../refs/suggest.js";
 import { startDrag, dragState } from "./drag.js";
 import { drawArrows, watchClaims } from "./arrows.js";
+import { deleteSection } from "../ui/panels.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
 
 // Claims whose detail fields (where / what would fix it) are open for editing. View state, not saved.
@@ -33,20 +35,6 @@ export function paintMain(focusClaim) {
     [S.sections[a], S.sections[b]] = [S.sections[b], S.sections[a]];
   });
 
-  const idx = S.sections.indexOf(sec);
-  const confirm = store.pendingDelete === sec.id && h("div", { class: "confirm", role: "alert" },
-    `Delete ${labelOf(S, sec)} “${sec.title}” and its ${sec.claims.length} claims? Undo can bring it back.`,
-    h("button", { class: "ibtn danger", onclick: () => {
-      store.pendingDelete = null;
-      if (S.sections.length === 1) { toast("A map keeps at least one section"); paintMain(); return; }
-      act(() => {
-        const gone = new Set(sec.claims.map(c => c.id));
-        S.sections.splice(idx, 1);
-        for (const x of allClaims(S)) x.from = (x.from || []).filter(id => !gone.has(id));
-        store.sel = (S.sections[Math.max(0, idx - 1)] || S.sections[0])?.id;
-      });
-    } }, "Delete"),
-    h("button", { class: "ibtn", onclick: () => { store.pendingDelete = null; paintMain(); } }, "Keep"));
 
   const target = store.linkFor && sec.claims.find(c => c.id === store.linkFor);
   if (store.linkFor && !target) store.linkFor = null;
@@ -64,12 +52,12 @@ export function paintMain(focusClaim) {
       h("div", { class: "smeta" }, kindSel,
         h("button", { class: "ibtn", onclick: () => move(-1), "aria-label": "Move section up" }, "↑"),
         h("button", { class: "ibtn", onclick: () => move(1), "aria-label": "Move section down" }, "↓"),
-        h("button", { class: "ibtn danger", onclick: () => { store.pendingDelete = sec.id; paintMain(); } }, "Delete"))),
+        h("button", { class: "ibtn danger", onclick: () => deleteSection(sec) }, "Delete"))),
     h("div", { class: "purposebox" }, h("label", { onclick: () => purpose.focus() }, "Point"), purpose),
-    confirm, linkbar, claims, hint,
+    linkbar, claims, hint,
     h("button", { class: "add", id: "add-claim", onclick: () => {
       const id = uid("c");
-      act(() => sec.claims.push({ id, status: "missing", text: "", evidence: [], note: "", from: [], row: sec.claims.length ? sec.claims.at(-1).row + 1 : 0 }));
+      act(() => sec.claims.push({ id, status: "backed", text: "", evidence: [], note: "", from: [], row: sec.claims.length ? sec.claims.at(-1).row + 1 : 0 }));
       focusField(id);
     } }, "+ Add claim")));
   watchClaims(claims);
@@ -151,6 +139,7 @@ function commentBox(c) {
     onpaste: e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); } });
   field.append(...commentNodes(c));
   mentionInput(field, mentionEl);
+  mathField(field);
   const box = h("div", { class: "comment", hidden: !has() },
     h("span", { class: "cicon" }, bubbleIcon()), field,
     h("button", { class: "cdel", "aria-label": "Delete comment", title: "Delete comment", onclick: () => act(() => { c.note = ""; delete c.noteRefs; }) }, "×"));
@@ -201,6 +190,7 @@ function readComment(field) {
         continue;
       }
       if (k.tagName === "BR") { note += "\n"; continue; }
+      if (k.classList.contains("mx")) { note += k.dataset.src; continue; }   // a drawn formula: its "$…$" source
       if ((k.tagName === "DIV" || k.tagName === "P") && note && !note.endsWith("\n")) note += "\n";
       walk(k);
     }
