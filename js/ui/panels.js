@@ -178,6 +178,9 @@ function renameInRail(sec) {
     e.stopPropagation();
     if (e.key === "Enter") { e.preventDefault(); finish(true); }
     if (e.key === "Escape") { e.preventDefault(); finish(false); }
+    // The field sits inside the list row, a button: Space would also press the row (which repaints the list and ends
+    // the renaming), so the space is typed here and the key goes no further.
+    if (e.key === " ") { e.preventDefault(); inp.setRangeText(" ", inp.selectionStart, inp.selectionEnd, "end"); }
   });
   inp.addEventListener("blur", () => finish(true));
   name.replaceWith(inp); inp.focus(); inp.select();
@@ -188,7 +191,7 @@ export function paintRail() {
     h("div", { class: "railgrp", "data-kind": kind }, KINDS[kind], h("button", { onclick: () => addSection(kind), "aria-label": "Add a section to " + KINDS[kind] }, "+ add")),
     ...S.sections.filter(x => x.kind === kind).map(sec =>
       h("button", { class: "ritem" + (parentOf(S, sec) ? " sub" : ""), "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Double-click to rename · drag to move",
-          onclick: e => { if (secondTap(sec, e)) return renameInRail(sec); store.gapScope = "sec"; select(sec.id, null, false); scrollSoon(); }, onpointerdown: e => railDrag(e, sec) },
+          onclick: e => { if (e.currentTarget.querySelector(".rname-in")) return; if (secondTap(sec, e)) return renameInRail(sec); store.gapScope = "sec"; select(sec.id, null, false); scrollSoon(); }, onpointerdown: e => railDrag(e, sec) },
         h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" + ((sec.note || "").trim() ? " noted" : ""), title: (sec.note || "").trim() ? "Structure comment: " + sec.note : null }, sec.title || "Untitled"), mini(sec.claims),
         parentOf(S, sec) ? h("span", {}) : h("span", { class: "radd", role: "button", "aria-label": "Add a subsection", title: "Add a subsection",
           onclick: e => { e.stopPropagation(); addSubsection(sec); } }, "+"),
