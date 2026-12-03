@@ -157,8 +157,12 @@ button{cursor:pointer}
 .claim:hover .evadd,.claim:focus-within .evadd{opacity:1;border-color:var(--rule)}
 .evadd:focus{width:min(330px,100%);text-align:left;padding:1px 10px;font-size:11.5px;cursor:text;opacity:1}
 @media (hover:none){.evadd{opacity:.55}}
-.tbtn.x{position:absolute;top:-11px;right:-11px;width:24px;height:24px;border-radius:50%;border:1px solid var(--rule);background:var(--sheet);
-  color:var(--ink-3);font-size:14px;line-height:1;padding:0;opacity:0;transition:opacity .12s;z-index:2}
+.tbtn.x{position:absolute;top:-11px;right:-11px;box-sizing:border-box;width:24px;height:24px;border-radius:50%;border:1px solid var(--rule);background:var(--sheet);
+  color:var(--ink-3);font-size:0;line-height:1;padding:0;opacity:0;transition:opacity .12s;z-index:2}
+/* The × is drawn as two lines crossing at the exact centre of the circle (a font's × sits off-centre). */
+.tbtn.x::before,.tbtn.x::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:1.6px;border-radius:1px;background:currentColor}
+.tbtn.x::before{transform:translate(-50%,-50%) rotate(45deg)}
+.tbtn.x::after{transform:translate(-50%,-50%) rotate(-45deg)}
 .claim:hover .tbtn.x,.claim:focus-within .tbtn.x{opacity:1}
 @media (hover:none){.tbtn.x{opacity:1}}
 .tbtn.x:hover{color:var(--missing);border-color:var(--missing)}

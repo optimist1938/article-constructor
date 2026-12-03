@@ -278,3 +278,13 @@ export function hideRef(now) {
   now ? off() : (refTimer = setTimeout(off, 180));
 }
 addEventListener("scroll", () => hideRef(true), { passive: true });
+
+// Hover over a paper mentioned in a text field (claim, point, thesis): the paper's full name.
+document.addEventListener("mouseover", e => {
+  const m = e.target.closest && e.target.closest(".rich .mention[data-src]");
+  if (!m || (e.relatedTarget && m.contains(e.relatedTarget))) return;
+  const src = m.dataset.src, ev = allClaims(store.S).flatMap(c => [...(c.evidence || []), ...(c.noteRefs || [])]).find(x => x.src === src && x.meta);
+  const meta = ev && ev.meta, p = paperRef(src);
+  showTip(m, meta && meta.title ? meta.title + (meta.year ? ` (${meta.year})` : "") : m.dataset.title || (p ? p.label : src));
+  m.addEventListener("mouseleave", hideTip, { once: true });
+});

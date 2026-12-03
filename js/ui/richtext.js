@@ -1,10 +1,12 @@
 // Rich text fields (thesis, section point, claim text) and the formatting toolbar shown over a selection.
-// Stored as a small, cleaned HTML subset: <b> <i> <u> <s> <br> and <span class="tc-* hc-*"> (text colour, highlight).
+// Stored as a small, cleaned HTML subset: <b> <i> <u> <s> <br>, <span class="tc-* hc-*"> (text colour, highlight) and
+// <span class="mention" data-src data-title> (a paper mentioned with "@").
 // The plain text is stored next to it (`text`, `thesis`, `purpose`) for the section list, the Gaps list and search.
 
 import { h } from "./dom.js";
 import { snapshot, endTyping } from "../state/store.js";
 import { mathField } from "./math.js";
+import { mentionInput } from "../refs/suggest.js";
 
 const TC = { ink: "#010203", red: "#e03131", orange: "#e8590c", green: "#2f9e44", blue: "#1971c2", violet: "#7048e8" };
 const HC = { yellow: "#ffec99", green: "#b2f2bb", pink: "#ffc9c9", blue: "#a5d8ff" };
@@ -32,6 +34,11 @@ export function cleanRich(root) {
       const tag = k.tagName;
       if (tag === "BR") { out.push("<br>"); continue; }
       if (k.classList.contains("mx")) { out.push(esc(k.dataset.src)); continue; }   // a drawn formula: its "$…$" source
+      if (k.classList.contains("mention") && k.dataset.src) {   // a paper mention: the paper's id and the name shown
+        const name = k.textContent.replace(/[\s\u00a0]+/g, " ").replace(/@/g, "").trim();
+        if (name) out.push(`<span class="mention" data-src="${esc(k.dataset.src)}"${k.dataset.title ? ` data-title="${esc(k.dataset.title)}"` : ""}>${esc(name)}</span>`);
+        continue;
+      }
       if (tag === "DIV" || tag === "P") { if (out.length && out.at(-1) !== "<br>") out.push("<br>"); walk(k); continue; }
       const tags = [], cls = [...k.classList].filter(c => /^(tc|hc)-[a-z]+$/.test(c));
       const w = { B: "b", STRONG: "b", I: "i", EM: "i", U: "u", S: "s", STRIKE: "s", DEL: "s" }[tag]; if (w) tags.push(w);
@@ -72,6 +79,8 @@ export function richField({ id, cls, html, placeholder, label, snapKey, onchange
     onpaste: e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); } });
   el.innerHTML = html;
   mathField(el);
+  // "@" mentions a paper, as in comments: the tag keeps the paper's id (and title, for the hover label).
+  mentionInput(el, ref => h("span", { class: "mention", "data-src": ref.src, "data-title": ref.meta && ref.meta.title || null }, ref.at));
   return el;
 }
 // Stored HTML -> its plain text (formulas as their "$…$" source).
@@ -185,7 +194,7 @@ const fmtBar = h("div", { class: "fmtbar", role: "toolbar", "aria-label": "Forma
       const sl = getSelection(); if (!sl.rangeCount) return;
       const rg = sl.getRangeAt(0), field = (rg.commonAncestorContainer.nodeType === 1 ? rg.commonAncestorContainer : rg.commonAncestorContainer.parentElement).closest(".rich");
       if (!field) return;
-      const spans = [...field.querySelectorAll("span, font")].filter(sp => rg.intersectsNode(sp));
+      const spans = [...field.querySelectorAll("span, font")].filter(sp => rg.intersectsNode(sp) && !sp.closest(".mention, .mx"));
       if (!spans.length) return;
       const first = rg.startContainer, so = rg.startOffset, last = rg.endContainer, eo = rg.endOffset;
       for (const sp of spans) sp.replaceWith(...sp.childNodes);

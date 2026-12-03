@@ -288,6 +288,18 @@ const tests = {
     $('.claim[data-cid="b"] .cdel').click(); await frames();
     eq(claim("b").note, "", "deleted");
   },
+  "@ mentions a paper in a claim's text too": async () => {
+    await fresh();
+    const field = D.getElementById("ct-b");
+    typeIn(field, "Claim B, as in @Paper Two");
+    assert($$(".sugg.on .sg-item").length >= 1, "the paper list opens in the claim text");
+    field.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await frames();
+    const html = claim("b").html;
+    assert(/<span class="mention" data-src="arXiv:1412\.6980" data-title="Paper Two">Paper Two<\/span>/.test(html), "the claim keeps the mention: " + html);
+    assert(!claim("b").text.includes("@"), "the plain text shows the paper's name");
+    eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
+  },
   "mention a paper with @, rename it in place, call it by that name later": async () => {
     await fresh();
     $('.claim[data-cid="b"] .cadd').click(); await frames();
