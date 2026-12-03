@@ -5,7 +5,7 @@ import { store, act, changed, undo } from "../state/store.js";
 import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf } from "../state/model.js";
 import { richField, richOf, plainField, autosize } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
-import { citeChip, showRef, hideRef } from "../refs/chips.js";
+import { citeBlock, showRef, hideRef } from "../refs/chips.js";
 import { sourceInput, mentionInput } from "../refs/suggest.js";
 import { startDrag, dragState } from "./drag.js";
 import { drawArrows, watchClaims } from "./arrows.js";
@@ -114,8 +114,7 @@ function claimCard(sec, c, i) {
           onclick: () => openIt("where") }, c.where || c.fix ? "details" : "＋ details"),
         comment.add,
         sourceInput(c, cid => focusField(cid, "ev-"))),
-      c.evidence.some(ev => paperRef(ev.src)) && h("div", { class: "cites" },
-        ...c.evidence.map((ev, k) => paperRef(ev.src) ? citeChip(c, ev, k) : null)),
+      citeBlock(c),
       comment.box,
       !open && c.fix && h("button", { class: "fixline", title: "What would fix this gap (click to edit)", onclick: () => openIt("fix") }, h("b", {}, "Would fix it: "), c.fix),
       open && details(c)),
@@ -175,7 +174,7 @@ function commentNodes(c) {
   while ((m = re.exec(text))) {
     out.push(text.slice(last, m.index));
     const r = refs.find(x => x.at === m[1]), p = paperRef(r.src);
-    const el = h("span", { class: "mention", role: "button", tabindex: 0, title: "Click to rename",
+    const el = h("span", { class: "mention", role: "button", tabindex: 0, title: "Click to rename", "data-g": r.color || null, style: r.color ? `--g:var(--g-${r.color})` : null,
       onclick: () => renameMention(c, r, el), onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); renameMention(c, r, el); } } }, m[1]);
     if (p) { el.addEventListener("mouseenter", () => showRef(el, r, p)); el.addEventListener("mouseleave", () => hideRef()); }
     out.push(el); last = m.index + m[0].length;

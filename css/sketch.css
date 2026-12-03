@@ -98,3 +98,5 @@
 [data-skin="sketch"] .fixline{font-size:15px}
 [data-skin="sketch"] .comment{border:1.5px solid var(--ink);border-radius:var(--hand2);background:var(--sheet);box-shadow:2px 2px 0 color-mix(in srgb, var(--ink) 14%, transparent)}
 [data-skin="sketch"] .cfield,[data-skin="sketch"] .cview{font-size:16px}
+[data-skin="sketch"] .cite[data-g]{border-color:var(--g)}
+[data-skin="sketch"] .palette{border:2px solid var(--ink);border-radius:var(--hand2);box-shadow:3px 4px 0 color-mix(in srgb, var(--ink) 14%, transparent)}

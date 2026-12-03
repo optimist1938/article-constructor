@@ -54,6 +54,8 @@ export function normalizeRows(sec) {
 export function evCopy(e) {
   const o = { src: e.src, note: e.note || "" };
   if (e.label) o.label = e.label;
+  if (e.color) o.color = e.color;
+  if (e.line != null) o.line = e.line;
   if (e.meta) o.meta = JSON.parse(JSON.stringify(e.meta));
   return o;
 }

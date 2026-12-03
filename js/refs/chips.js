@@ -27,6 +27,42 @@ export async function lookupPaper(src) {
   quietAct(() => { for (const x of allClaims(store.S)) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src && !ev.meta) ev.meta = JSON.parse(JSON.stringify(meta)); });
 }
 
+// Group colours for papers. A colour belongs to the paper, not to one chip: colouring a paper colours it on every claim
+// and in every @mention, so papers of one colour read as a group. Stored as `color` on each evidence item and mention.
+export const GROUPS = ["red", "orange", "yellow", "green", "teal", "blue", "violet", "pink"];
+export const colorOf = src => { for (const x of allClaims(store.S)) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src && ev.color) return ev.color; return ""; };
+function setColor(src, color) {
+  act(() => { for (const x of allClaims(store.S)) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src) { if (color) ev.color = color; else delete ev.color; } });
+}
+let palEl = null;
+function closePalette() { if (palEl) { palEl.remove(); palEl = null; removeEventListener("pointerdown", palAway, true); } }
+const palAway = e => { if (palEl && !palEl.contains(e.target)) closePalette(); };
+function openPalette(anchor, ev) {
+  closePalette(); hideRef(true);
+  const cur = ev.color || "";
+  palEl = h("div", { class: "palette", role: "menu", "aria-label": "Group colour" },
+    ...GROUPS.map(g => h("button", { class: "pal" + (g === cur ? " on" : ""), role: "menuitem", style: `--g:var(--g-${g})`, title: g[0].toUpperCase() + g.slice(1), "aria-label": g,
+      onclick: () => { closePalette(); setColor(ev.src, g); } })),
+    h("button", { class: "pal none" + (cur ? "" : " on"), role: "menuitem", title: "No colour", "aria-label": "No colour", onclick: () => { closePalette(); setColor(ev.src, ""); } }, "×"));
+  document.body.append(palEl);
+  const r = anchor.getBoundingClientRect(), W = palEl.offsetWidth;
+  palEl.style.left = Math.max(8, Math.min(innerWidth - W - 8, r.left - 6)) + "px";
+  palEl.style.top = (r.bottom + 6 + palEl.offsetHeight < innerHeight ? r.bottom + 6 : r.top - palEl.offsetHeight - 6) + "px";
+  setTimeout(() => addEventListener("pointerdown", palAway, true));
+}
+addEventListener("keydown", e => { if (e.key === "Escape") closePalette(); });
+addEventListener("scroll", () => closePalette(), { passive: true });
+
+// The paper references of a claim, in lines: items with the same `line` that follow each other share a line;
+// an item without `line` has a line of its own. Drag a chip beside another to put them on one line.
+export function citeBlock(c) {
+  const papers = c.evidence.map((ev, k) => ({ ev, k })).filter(x => paperRef(x.ev.src));
+  if (!papers.length) return null;
+  const lines = [];
+  for (const x of papers) { const last = lines.at(-1); if (last && x.ev.line != null && last.line === x.ev.line) last.items.push(x); else lines.push({ line: x.ev.line, items: [x] }); }
+  return h("div", { class: "cites" }, ...lines.map(L => h("div", { class: "cite-line" }, ...L.items.map(x => citeChip(c, x.ev, x.k)))));
+}
+
 export function citeChip(c, ev, k) {
   const p = paperRef(ev.src), m = ev.meta;
   if (!m && !lookState.has(ev.src)) lookupPaper(ev.src);
@@ -38,8 +74,12 @@ export function citeChip(c, ev, k) {
     m && h("span", { class: "cite-yr" }, m.year));
   link.draggable = false;
   const chip = h("span", { class: "cite" + (m || ev.label ? "" : " pending") + (ev.label ? " renamed" : ""), "data-src": ev.src, "data-cid": c.id,
-      title: "Drag to reorder, or onto another claim to move it", onpointerdown: e => citeDrag(e, c, ev, chip) }, link,
+      "data-g": ev.color || null, style: ev.color ? `--g:var(--g-${ev.color})` : null,
+      title: "Drag beside another reference to share its line, between lines for a line of its own, or onto another claim to move it",
+      onpointerdown: e => citeDrag(e, c, ev, chip) }, link,
     ev.note && h("span", { class: "cite-note" }, ev.note),
+    h("button", { class: "cite-edit cite-color", "aria-label": "Group colour", title: "Colour: group this paper with others",
+      onclick: e => openPalette(e.currentTarget, ev) }, h("i", {})),
     h("button", { class: "cite-edit", "aria-label": "Rename this source", title: "Rename (leave empty to show the paper title)",
       onclick: () => renameCite(c, ev, link) }, "✎"),
     h("button", { "aria-label": "Remove source", onclick: () => { hideRef(true); act(() => c.evidence.splice(k, 1)); } }, "×"));
@@ -49,7 +89,8 @@ export function citeChip(c, ev, k) {
   return chip;
 }
 
-// Drag a reference: drop it above or below another one, or onto another claim card to move it there.
+// Drag a reference. Over a line of references: it joins that line, before or after the chip under the pointer.
+// Above, between or below lines: it gets a line of its own there. Onto another claim card: it moves to that claim.
 function citeDrag(e, c, ev, chip) {
   if (e.button !== 0 || e.target.closest("button, input")) return;
   const x0 = e.clientX, y0 = e.clientY;
@@ -57,7 +98,7 @@ function citeDrag(e, c, ev, chip) {
   const move = m => {
     if (!on) {
       if (Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return;
-      on = true; hideRef(true); chip.classList.add("dragging");
+      on = true; hideRef(true); closePalette(); chip.classList.add("dragging");
       const r = chip.getBoundingClientRect();
       ghost = chip.cloneNode(true); ghost.classList.add("cite-ghost"); ghost.style.width = r.width + "px"; document.body.append(ghost);
       bar = h("div", { class: "cite-bar" }); document.body.append(bar);
@@ -70,13 +111,31 @@ function citeDrag(e, c, ev, chip) {
     document.querySelectorAll(".claim.cite-target").forEach(x => x !== card && x.classList.remove("cite-target"));
     drop = null; bar.style.display = "none";
     if (!card || !card.dataset.cid) return;
-    const chips = [...card.querySelectorAll(".cites .cite")].filter(x => x !== chip);
-    let i = chips.findIndex(x => { const r = x.getBoundingClientRect(); return m.clientY < r.top + r.height / 2; });
-    if (i < 0) i = chips.length;
-    drop = { cid: card.dataset.cid, before: chips[i] ? chips[i].dataset.src : null };
     card.classList.add("cite-target");
-    const ref = chips[i] || chips[i - 1];
-    if (ref) { const r = ref.getBoundingClientRect(); bar.style.display = "block"; bar.style.left = r.left + "px"; bar.style.width = Math.max(60, r.width) + "px"; bar.style.top = (chips[i] ? r.top - 4 : r.bottom + 2) + "px"; }
+    // The card's lines as lists of sources, without the dragged chip; empty lines are left out.
+    const lineEls = [...card.querySelectorAll(".cites .cite-line")]
+      .map(el => ({ el, chips: [...el.querySelectorAll(".cite")].filter(x => x !== chip) })).filter(L => L.chips.length);
+    const lines = lineEls.map(L => L.chips.map(x => x.dataset.src));
+    const show = (l, t, w, hgt) => Object.assign(bar.style, { display: "block", left: l + "px", top: t + "px", width: w + "px", height: hgt + "px" });
+    if (!lineEls.length) {
+      drop = { cid: card.dataset.cid, lines: [[ev.src]] };
+      const r = card.querySelector(".cbody").getBoundingClientRect(); show(r.left, r.bottom - 2, 60, 3); return;
+    }
+    const rects = lineEls.map(L => L.el.getBoundingClientRect()), y = m.clientY;
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i], band = Math.min(6, r.height * 0.25);
+      if (y < r.top + band) { lines.splice(i, 0, [ev.src]); show(r.left, r.top - 4, 60, 3); drop = { cid: card.dataset.cid, lines }; return; }
+      if (y <= r.bottom - band || (i === rects.length - 1 && y <= r.bottom)) {
+        const cs = lineEls[i].chips; let k = 0;
+        for (const x of cs) { const q = x.getBoundingClientRect(); if (m.clientX > q.left + q.width / 2) k++; }
+        lines[i].splice(k, 0, ev.src);
+        const q = cs[k] ? cs[k].getBoundingClientRect() : cs[k - 1].getBoundingClientRect(), x = cs[k] ? q.left - 4 : q.right + 2;
+        show(x, q.top, 3, q.height); drop = { cid: card.dataset.cid, lines }; return;
+      }
+      if (i === rects.length - 1 || y < (r.bottom + rects[i + 1].top) / 2) {
+        lines.splice(i + 1, 0, [ev.src]); show(r.left, r.bottom + 1, 60, 3); drop = { cid: card.dataset.cid, lines }; return;
+      }
+    }
   };
   const up = () => {
     removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
@@ -90,17 +149,23 @@ function citeDrag(e, c, ev, chip) {
     const to = claimRef(store.S, drop.cid)?.c;
     if (!to) return;
     if (to.id !== c.id && to.evidence.some(x => x.src === ev.src)) { toast("That claim already has this source"); return; }
-    if (to.id === c.id && drop.before === ev.src) return;
     act(() => {
       const from = claimRef(store.S, c.id)?.c; if (!from) return;
       const k = from.evidence.findIndex(x => x.src === ev.src); if (k < 0) return;
       const [item] = from.evidence.splice(k, 1);
-      let j = drop.before ? to.evidence.findIndex(x => x.src === drop.before) : -1;
-      if (j < 0) { j = to.evidence.length; for (let q = to.evidence.length - 1; q >= 0; q--) if (paperRef(to.evidence[q].src)) { j = q + 1; break; } }
-      to.evidence.splice(j, 0, item);
+      const bySrc = new Map(to.evidence.map(x => [x.src, x])); bySrc.set(item.src, item);
+      placeLines(to, drop.lines.map(l => l.map(src => bySrc.get(src)).filter(Boolean)));
     });
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+// Put a claim's paper references in the given lines (lists of evidence items). Free-text sources keep their order.
+// Items alone on their line get no `line`; items sharing one get its number.
+function placeLines(cl, lines) {
+  lines = lines.filter(l => l.length);
+  const papers = new Set(lines.flat());
+  lines.forEach((l, i) => l.forEach(x => { if (l.length > 1) x.line = i; else delete x.line; }));
+  cl.evidence = [...cl.evidence.filter(x => !papers.has(x) && !paperRef(x.src)), ...lines.flat()];
 }
 
 // Inline rename: the chip's name turns into a text field. Enter or leaving the field saves; Escape cancels; empty restores the title.

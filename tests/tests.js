@@ -197,6 +197,33 @@ const tests = {
     type("Compare with nothing");
     assert(!claim("b").noteRefs, "a mention edited away is dropped");
   },
+  "colour a paper as a group": async () => {
+    await fresh();
+    $('.claim[data-cid="a"] .cite[data-src="arXiv:1409.0473"] .cite-color').click(); await frames();
+    $('.palette .pal[aria-label="teal"]').click(); await frames();
+    eq(claim("a").evidence[0].color, "teal", "the paper has the colour");
+    assert($('.claim[data-cid="a"] .cite[data-src="arXiv:1409.0473"]').dataset.g === "teal", "the chip shows it");
+    // Adding the same paper to another claim brings its colour along.
+    const inp = D.getElementById("ev-b"); inp.focus(); inp.value = "Paper One";
+    inp.dispatchEvent(new W.Event("input", { bubbles: true }));
+    inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await frames();
+    eq(claim("b").evidence[0]?.color, "teal", "the colour goes with the paper");
+    await tick(800);   // the page scrolls back to the "+" field, and scrolling closes the palette
+    $('.claim[data-cid="b"] .cite .cite-color').click(); await frames();
+    $(".palette .pal.none").click(); await frames();
+    assert(!claim("a").evidence[0].color && !claim("b").evidence[0].color, "no colour, everywhere");
+  },
+  "put references on one line, and back on their own": async () => {
+    await fresh();
+    const chip = src => $('.claim[data-cid="a"] .cite[data-src="' + src + '"]');
+    eq($$('.claim[data-cid="a"] .cite-line').length, 2, "one line each at first");
+    await drag(chip("arXiv:1412.6980"), () => { const r = chip("arXiv:1409.0473").getBoundingClientRect(); return { x: r.right - 4, y: r.top + r.height / 2 }; });
+    eq($$('.claim[data-cid="a"] .cite-line').length, 1, "dropped beside the other: one line");
+    eq(claim("a").evidence.map(e => [e.src, e.line]), [["arXiv:1409.0473", 0], ["arXiv:1412.6980", 0]], "both on line 0");
+    await drag(chip("arXiv:1409.0473"), () => { const r = chip("arXiv:1412.6980").getBoundingClientRect(); return { x: r.left + 4, y: r.bottom + 6 }; });
+    eq($$('.claim[data-cid="a"] .cite-line').length, 2, "dropped below the line: a line of its own");
+    eq(claim("a").evidence.map(e => e.src), ["arXiv:1412.6980", "arXiv:1409.0473"], "order");
+  },
   "undo and redo": async () => {
     await fresh();
     assert($("#undo").disabled, "nothing to undo on a freshly opened map");

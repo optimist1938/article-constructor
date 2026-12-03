@@ -62,6 +62,7 @@
               "src": { "type": "string", "minLength": 1, "description": "The paper, as in evidence: \"arXiv:<id>\", \"doi:<doi>\" or \"openalex:W<digits>\"." },
               "at": { "type": "string", "minLength": 1, "description": "The text that follows the @ in the comment." },
               "label": { "type": "string" },
+              "color": { "enum": ["red", "orange", "yellow", "green", "teal", "blue", "violet", "pink"] },
               "meta": { "type": "object", "description": "Paper details, as in evidence." }
             },
             "additionalProperties": false
@@ -80,6 +81,8 @@
         },
         "note": { "type": "string", "description": "Short note on how this source supports the claim." },
         "label": { "type": "string", "description": "A name shown on the chip in place of the paper title." },
+        "color": { "enum": ["red", "orange", "yellow", "green", "teal", "blue", "violet", "pink"], "description": "Group colour of the paper. The same on every claim that cites it and in every @mention of it." },
+        "line": { "type": "integer", "minimum": 0, "description": "References of a claim that follow each other and have the same line sit on one line; without it a reference has a line of its own." },
         "meta": {
           "type": "object",
           "description": "Paper details, filled in from OpenAlex or written by hand.",
