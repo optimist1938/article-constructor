@@ -117,7 +117,11 @@ function paintSugg(input, q) {
     : sugg.pending ? "Searching papers…"
     : parsePaper(q) ? "Enter adds the link; its details are filled in from OpenAlex."
     : netMsg() || "No paper matches. Enter looks the title up, or adds it as a text source.";
-  sugg.el.replaceChildren(...rows, h("div", { class: "sg-hint" }, hint));
+  // A separate row under the list (not one of its choices): add the text as your own idea instead.
+  const idea = !sugg.onPick && q.length >= 2 && h("div", { class: "sg-idea",
+      onclick: () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true })) },
+    `＋ Add “${q}” as my own idea`, h("span", { class: "sg-meta" }, " · Shift+Enter"));
+  sugg.el.replaceChildren(...rows, h("div", { class: "sg-hint" }, hint), idea || "");
   const r = input.getBoundingClientRect(), W = Math.min(460, innerWidth - 24);
   sugg.el.style.width = W + "px";
   sugg.el.style.left = Math.max(12, Math.min(r.left, innerWidth - W - 12)) + "px";
@@ -206,6 +210,12 @@ export function sourceInput(c, refocus) {
       e.preventDefault();
       const raw = e.target.value.trim(), cut = raw.search(/\s[·|—-]\s/);
       const ev = cut > 0 ? { src: raw.slice(0, cut).trim(), note: raw.slice(cut + 3).trim() } : { src: raw, note: "" };
+      // Shift+Enter (or the row under the list): add the text as your own idea. Plain Enter is unchanged.
+      if (e.shiftKey) {
+        closeSugg(); const cc = claimRef(store.S, c.id)?.c; if (!cc) return;
+        if (cc.evidence.some(y => y.src === ev.src)) { toast("That source is already on this claim"); return; }
+        act(() => cc.evidence.push({ ...ev, idea: true })); refocus(c.id); return;
+      }
       const add = x => {
         closeSugg(); const cc = claimRef(store.S, c.id)?.c; if (!cc) return;
         if (cc.evidence.some(y => y.src === x.src)) { toast("That source is already on this claim"); return; }

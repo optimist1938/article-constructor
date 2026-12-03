@@ -44,7 +44,7 @@ export function outlineText(S) {
       if (sec.purpose) out.push(`_Point:_ ${richMd(richOf(sec, "purposeHtml", "purpose"))}`);
       for (const c of sec.claims) {
         out.push(`- [${SNAME[c.status]}] ${richMd(richOf(c, "html", "text"))}${c.where ? ` (${c.where})` : ""}`);
-        for (const ev of c.evidence) out.push(`  - ${ev.meta ? `${citeWho(ev.meta)} ${ev.meta.year}, "${ev.meta.title}"${ev.meta.venue ? ", " + ev.meta.venue : ""}, ` : ""}${ev.src}${ev.note ? " · " + ev.note : ""}`);
+        for (const ev of c.evidence) out.push(`  - ${ev.meta ? `${citeWho(ev.meta)} ${ev.meta.year}, "${ev.meta.title}"${ev.meta.venue ? ", " + ev.meta.venue : ""}, ` : ""}${ev.idea ? "Idea: " : ""}${ev.src}${ev.venue ? " (" + ev.venue + ")" : ""}${ev.note ? " · " + ev.note : ""}`);
         if (c.fix) out.push(`  - would fix it: ${c.fix}`);
         if (c.note) out.push(`  - comment: ${c.note}`);
         for (const r of c.noteRefs || []) out.push(`    - @${r.at}: ${r.meta ? `"${r.meta.title}", ` : ""}${r.src}`);
