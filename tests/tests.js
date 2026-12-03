@@ -138,6 +138,14 @@ const tests = {
     eq(S().sections[0].claims.map(c => c.id), ["a", "b", "c"], "reading order");
     eq(claim("c").row, 1, "rows are renumbered");
   },
+  "drag a section in the list; its number follows": async () => {
+    await fresh();
+    await drag($('.ritem[data-sid="s2"]'), () => { const r = $('.ritem[data-sid="s1"]').getBoundingClientRect(); return { x: r.left + 20, y: r.top + 3 }; });
+    eq(S().sections.map(x => [x.id, x.kind]), [["s2", "main"], ["s1", "main"]], "the appendix section is now first in the main text");
+    eq([...D.querySelectorAll(".ritem[data-sid] .rlab")].map(x => x.textContent), ["1", "2"], "numbers follow the order");
+    await drag($('.ritem[data-sid="s2"]'), () => { const r = $('.ritem[data-sid="s1"]').getBoundingClientRect(); return { x: r.left + 20, y: r.bottom - 3 }; });
+    eq(S().sections.map(x => x.id), ["s1", "s2"], "dragged below, it comes after");
+  },
   "add a reference": async () => {
     await fresh();
     const inp = D.getElementById("ev-b");

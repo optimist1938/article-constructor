@@ -64,6 +64,9 @@ button{cursor:pointer}
 .railgrp button{border:0;background:none;font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:0;text-transform:none;padding:2px 4px}
 .ritem{display:grid;grid-template-columns:34px minmax(0,1fr) 46px;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:6px;padding:6px 8px}
 .ritem:hover{background:var(--wash)}
+.ritem.dragging{opacity:.45}
+.raildragging,.raildragging *{cursor:grabbing!important;user-select:none}
+.rail-bar{position:fixed;z-index:40;height:3px;border-radius:2px;background:var(--accent);pointer-events:none}
 .ritem[aria-current="true"]{background:var(--ink);color:var(--paper)}
 .ritem[aria-current="true"] .rlab{color:var(--paper)}
 .rlab{font-family:var(--mono);font-size:12px;color:var(--ink-3)}

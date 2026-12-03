@@ -68,12 +68,60 @@ function addSection(kind) {
   requestAnimationFrame(() => { const t = document.getElementById("stitle-" + id); t?.focus(); t?.select(); });
 }
 const mini = list => { const c = counts(list), n = list.length || 1; return h("span", { class: "mini" }, ...STATUS.map(k => h("span", { style: `width:${c[k] / n * 100}%;background:var(--${k})` }))); };
+// Drag a section in the list to move it. Its number follows its new place; dropped under another heading
+// (Main text, Appendix, Parking lot) it becomes that kind of section.
+function railDrag(e, sec) {
+  if (e.button !== 0) return;
+  const item = e.currentTarget, y0 = e.clientY;
+  let on = false, bar = null, drop = null;
+  const place = y => {
+    const heads = [...els.rail.querySelectorAll(".railgrp")];
+    const head = heads.filter(x => x.getBoundingClientRect().top <= y).at(-1) || heads[0];
+    const kind = head.dataset.kind;
+    const items = [...els.rail.querySelectorAll(".ritem[data-sid]")].filter(x => x !== item && secById(store.S, x.dataset.sid).kind === kind);
+    const before = items.find(x => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; });
+    const ref = before || items.at(-1) || head, r = ref.getBoundingClientRect(), rr = els.rail.getBoundingClientRect();
+    bar.style.left = rr.left + 8 + "px"; bar.style.width = rr.width - 16 + "px";
+    bar.style.top = (before ? r.top - 2 : r.bottom + 1) + "px";
+    return { kind, before: before && before.dataset.sid };
+  };
+  const move = m => {
+    if (!on) {
+      if (Math.abs(m.clientY - y0) < 5) return;
+      on = true; item.classList.add("dragging"); document.body.classList.add("raildragging");
+      bar = h("div", { class: "rail-bar" }); document.body.append(bar);
+    }
+    m.preventDefault();
+    drop = place(m.clientY);
+  };
+  const up = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+    if (!on) return;
+    bar.remove(); item.classList.remove("dragging"); document.body.classList.remove("raildragging");
+    addEventListener("click", ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+    if (drop) moveSection(sec, drop.kind, drop.before);
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+// Put a section before another (by id), or last among its kind when `before` is empty.
+export function moveSection(sec, kind, before) {
+  const S = store.S;
+  if (before === sec.id) return;
+  act(() => {
+    S.sections.splice(S.sections.indexOf(sec), 1);
+    sec.kind = kind;
+    const b = before ? S.sections.findIndex(x => x.id === before) : -1;
+    const last = S.sections.map(x => x.kind).lastIndexOf(kind);
+    S.sections.splice(b >= 0 ? b : last >= 0 ? last + 1 : S.sections.length, 0, sec);
+  });
+}
 export function paintRail() {
   const S = store.S;
   const groups = Object.keys(KINDS).map(kind => [
-    h("div", { class: "railgrp" }, KINDS[kind], h("button", { onclick: () => addSection(kind), "aria-label": "Add a section to " + KINDS[kind] }, "+ add")),
+    h("div", { class: "railgrp", "data-kind": kind }, KINDS[kind], h("button", { onclick: () => addSection(kind), "aria-label": "Add a section to " + KINDS[kind] }, "+ add")),
     ...S.sections.filter(x => x.kind === kind).map(sec =>
-      h("button", { class: "ritem", "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), onclick: () => { store.gapScope = "sec"; select(sec.id); } },
+      h("button", { class: "ritem", "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Drag to move the section",
+          onclick: () => { store.gapScope = "sec"; select(sec.id); }, onpointerdown: e => railDrag(e, sec) },
         h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" }, sec.title || "Untitled"), mini(sec.claims)))]);
   const gen = h("button", { class: "ritem gen", "aria-current": String(store.gapScope === "all"), title: "All shaky, missing and open claims of the paper",
       onclick: () => { store.gapScope = "all"; paintScope(); } },

@@ -4,7 +4,7 @@ Show a research paper as a map of its argument: the claims it makes, the evidenc
 
 ![A reading map of "Attention Is All You Need" in the Sketch look](docs/screenshot.png)
 
-- The paper is a list of **sections**: main text (numbered), appendix (lettered) and a parking lot for ideas not yet placed.
+- The paper is a list of **sections**: main text (numbered), appendix (lettered) and a parking lot for ideas not yet placed. Drag a section in the list on the left to move it; its number follows its place, and dropped under another heading it becomes that kind of section.
 - Each section holds **claim cards**, and every claim has a status:
   - **backed:** the evidence exists.
   - **shaky:** the evidence is weak or disputed.
