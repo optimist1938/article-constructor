@@ -148,7 +148,7 @@ function commentBox(c) {
   }, () => (c.noteRefs || []).map(r => r.at));
   field.addEventListener("keydown", e => { if (e.key === "Escape" && !e.defaultPrevented) field.blur(); });
   const view = h("div", { class: "cview", title: "Click to edit",
-    onclick: e => { if (e.target.closest("a")) return; edit(); } });
+    onclick: e => { if (e.target.closest(".mention, .mention-in")) return; edit(); } });
   const paintView = () => view.replaceChildren(...commentNodes(c));
   const edit = () => { view.hidden = true; field.hidden = false; drawArrows(); field.focus(); autosize(field); };
   const box = h("div", { class: "comment", hidden: !has() },
@@ -165,7 +165,8 @@ function commentBox(c) {
   });
   return { box, add };
 }
-// The comment's text with each "@mention" as a link to the paper (hover: the reference card).
+// The comment's text with each "@mention" shown as the paper's name. Hover: the reference card (with links to the
+// paper). Click: rename the mention in place; Enter or leaving the field saves, Escape cancels, empty restores the title.
 function commentNodes(c) {
   const text = c.note || "", refs = (c.noteRefs || []).filter(r => r.at).sort((a, b) => b.at.length - a.at.length);
   if (!refs.length) return [text];
@@ -174,12 +175,33 @@ function commentNodes(c) {
   while ((m = re.exec(text))) {
     out.push(text.slice(last, m.index));
     const r = refs.find(x => x.at === m[1]), p = paperRef(r.src);
-    const a = h("a", { class: "mention", href: (r.meta && r.meta.url) || (p && p.url) || "#", target: "_blank", rel: "noopener" }, "@" + m[1]);
-    if (p) { a.addEventListener("mouseenter", () => showRef(a, r, p)); a.addEventListener("mouseleave", () => hideRef()); }
-    out.push(a); last = m.index + m[0].length;
+    const el = h("span", { class: "mention", role: "button", tabindex: 0, title: "Click to rename",
+      onclick: () => renameMention(c, r, el), onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); renameMention(c, r, el); } } }, m[1]);
+    if (p) { el.addEventListener("mouseenter", () => showRef(el, r, p)); el.addEventListener("mouseleave", () => hideRef()); }
+    out.push(el); last = m.index + m[0].length;
   }
   out.push(text.slice(last));
   return out;
+}
+function renameMention(c, r, el) {
+  hideRef(true);
+  const title = (r.meta && r.meta.title) || "";
+  const inp = h("input", { class: "mention-in", value: r.at, placeholder: title || "Name", "aria-label": "Name shown for this paper" });
+  inp.style.width = Math.max(8, Math.min(60, r.at.length + 2)) + "ch";
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true;
+    const v = inp.value.replace(/[@\n]/g, " ").trim() || title || r.at;
+    if (!save || v === r.at) { inp.replaceWith(el); return; }
+    act(() => {
+      const ref = (c.noteRefs || []).find(x => x.src === r.src && x.at === r.at); if (!ref) return;
+      c.note = c.note.split("@" + r.at).join("@" + v); ref.at = v;
+    });
+  };
+  inp.addEventListener("input", () => { inp.style.width = Math.max(8, Math.min(60, inp.value.length + 2)) + "ch"; });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } });
+  inp.addEventListener("blur", () => finish(true));
+  el.replaceWith(inp); inp.focus(); inp.select();
 }
 
 // Optional fields of a claim (schema v1): where the paper supports it, what evidence would fix a gap.

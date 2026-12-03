@@ -13,7 +13,7 @@ Show a research paper as a map of its argument: the claims it makes, the evidenc
 - **Arrows** run from a claim to the claims it rests on. Click a claim's number, then the numbers of its premises. Drag a card by its number to move it beside another card or onto its own row.
 - **Evidence** is attached as reference chips. Type a paper title, an author, an arXiv or DOI link, or any free text into a card's **+** field. Paper chips get their title, authors, year and venue from [OpenAlex](https://openalex.org). You can rename a chip, drag it to reorder it, or drag it onto another claim to move it there.
 - Each claim can also record **where** the paper supports it (page, section, figure) and **what would fix** a gap.
-- **Comments:** any card, whatever its status, can carry a comment saying what bothers you about it. Hover a card and click **comment** (the little speech bubble); the comment shows as a bubble under the card, and the Gaps list collects all comments under **Comments**.
+- **Comments:** any card, whatever its status, can carry a comment saying what bothers you about it. Hover a card and click **comment** (the little speech bubble); the comment shows as a bubble under the card, and the Gaps list collects all comments under **Comments**. Type **@** in a comment to mention a paper: it shows by its title (click it to give it a shorter name; hover it for the paper).
 - The **dial**, the **coloured bar** and the **Gaps** list show what is shaky, missing or open, for the open section or the whole paper ("General · all gaps").
 - **Undo and redo** (⌘Z / ⌘⇧Z, or the ↶ ↷ buttons), two looks (**Clean** and **Sketch**), light and dark.
 

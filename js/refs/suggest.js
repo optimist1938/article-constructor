@@ -132,13 +132,14 @@ export function closeSugg() {
 addEventListener("scroll", () => closeSugg(), { passive: true });
 
 // ---------- @mentions in a comment ----------
-// The text a mention shows after "@": the name someone gave the paper, else "Author et al. 2017", else the title.
+// The name a mention shows: the name someone gave the paper on the map, else its title, else "Author et al. 2017".
+// It can be renamed afterwards (see commentNodes in grid/sheet.js).
 export function mentionLabel(o) {
   const m = o.meta || {};
   if (o.label) return o.label;
+  if (m.title) return m.title;
   const who = m.authors && m.authors.length ? citeWho(m) : "";
   if (who) return who + (m.year ? " " + m.year : "");
-  if (m.title) return m.title.length > 40 ? m.title.slice(0, 38).trim() + "…" : m.title;
   return paperRef(o.src)?.id || o.src;
 }
 function pickMention() {
