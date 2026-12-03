@@ -183,12 +183,6 @@ export function mentionInput(field, makeTag) {
     };
     showSugg(field, a.q);
   });
-  // Typing at the very end (or start) of a tag goes after (or before) it: the tag holds only the paper's name.
-  // The name can still be edited by typing inside it.
-  field.addEventListener("beforeinput", e => {
-    if (e.defaultPrevented || e.inputType !== "insertText" || !e.data) return;
-    if (leaveMention(field, e.data)) e.preventDefault();
-  });
   // Capture phase: the list's keys run before the editor's own (Enter would otherwise add a line break).
   field.addEventListener("keydown", e => {
     if (!(sugg.el && sugg.input === field && sugg.onPick)) return;
@@ -197,28 +191,70 @@ export function mentionInput(field, makeTag) {
     if ((e.key === "Enter" || e.key === "Tab") && sugg.items.length) { e.preventDefault(); pickMention(); }
   }, true);
   field.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== field && sugg.input === field) closeSugg(); }, 120));
+  // A tag's name is edited in a mode of its own, so the end of the name and the place just after the tag are never
+  // confused. Clicking the name (or Backspace into it) starts editing it, shown by an outline: typing at its end then
+  // lengthens the name. Enter, Escape or → at its end finishes, as does moving the cursor away; typing at the edge of
+  // a tag that is not being edited goes outside it.
+  let editing = null;
+  const edit = t => {
+    if (editing === t) return;
+    if (editing) { editing.classList.remove("editing"); editing.removeAttribute("title"); }
+    editing = t;
+    if (t) { t.classList.add("editing"); t.title = "Editing the name · Enter or → to finish"; }
+  };
+  const finish = () => {
+    const t = editing; edit(null);
+    if (!t || !t.isConnected) return;
+    const r = document.createRange(); r.setStartAfter(t); r.collapse(true);
+    const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r);
+  };
+  const check = () => { if (editing && caretTag(field)?.tag !== editing) edit(null); };
+  field.addEventListener("beforeinput", e => {
+    if (e.defaultPrevented) return;
+    const at = caretTag(field);
+    if (e.inputType === "deleteContentBackward") { if (at && !at.atStart) edit(at.tag); return; }
+    if (e.inputType !== "insertText" || !e.data || !at) return;
+    if (!at.atStart && !at.atEnd) { edit(at.tag); return; }       // inside the name: the browser types it there
+    if (at.tag === editing && at.atEnd) { growName(field, at.tag, e.data); e.preventDefault(); return; }
+    if (at.tag !== editing) { leaveMention(field, at, e.data); e.preventDefault(); }
+  });
+  // Capture phase, after the list's keys: Enter must not also add a line break.
+  field.addEventListener("keydown", e => {
+    if (!editing || e.defaultPrevented) return;
+    if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); finish(); return; }
+    if (e.key === "ArrowRight" && caretTag(field)?.atEnd) { e.preventDefault(); finish(); }
+  }, true);
+  field.addEventListener("click", e => {
+    const t = e.target.closest && e.target.closest(".mention");
+    if (t && field.contains(t)) edit(t); else check();
+  });
+  field.addEventListener("keyup", check);
+  field.addEventListener("blur", () => edit(null));
 }
 
-// If the cursor is at an edge of a mention tag in `field`, put `text` just outside the tag and return true.
-function leaveMention(field, text) {
+// Where the cursor is beside a mention tag in `field`: { tag, atStart, atEnd } (both false inside the name), or null.
+// Right after a tag (between nodes, or at the start of the text that follows it) counts as its end.
+function caretTag(field) {
   const sl = getSelection();
-  if (!sl.rangeCount || !sl.isCollapsed) return false;
+  if (!sl.rangeCount || !sl.isCollapsed) return null;
   let n = sl.anchorNode, off = sl.anchorOffset;
-  if (!n || !field.contains(n)) return false;
+  if (!n || !field.contains(n)) return null;
   const isTag = x => x && x.nodeType === 1 && x.classList.contains("mention");
-  // Right after a tag (between nodes, or at the start of the text that follows it): the browser would add the
-  // text to the end of the tag, so it is put in here instead.
   if (n.nodeType === 1 && off > 0 && isTag(n.childNodes[off - 1])) { n = n.childNodes[off - 1]; off = n.childNodes.length; }
   else if (n.nodeType === 3 && off === 0 && isTag(n.previousSibling) && !n.parentElement.closest(".mention")) { n = n.previousSibling; off = n.childNodes.length; }
   const tag = (n.nodeType === 1 ? n : n.parentElement).closest(".mention");
-  if (!tag || !field.contains(tag)) return false;
+  if (!tag || !field.contains(tag)) return null;
   const before = document.createRange(); before.selectNodeContents(tag); before.setEnd(n, off);
-  const atStart = before.toString() === "", atEnd = before.toString() === tag.textContent;
-  if (!atStart && !atEnd) return false;
-  // Spaces as no-break spaces, so a space typed at the end of a line is drawn and the cursor stays after it.
-  const t = text.replace(/ /g, "\u00a0");
+  const s = before.toString();
+  return { tag, atStart: s === "", atEnd: s === tag.textContent };
+}
+// Spaces as no-break spaces, so a space typed at the end of a line is drawn and the cursor stays after it.
+const nb = text => text.replace(/ /g, "\u00a0");
+// Put `text` just outside the tag, on the side the cursor is at.
+function leaveMention(field, at, text) {
+  const t = nb(text), sl = getSelection(), tag = at.tag;
   let node;
-  if (atEnd) {
+  if (at.atEnd) {
     node = tag.nextSibling;
     if (node && node.nodeType === 3) node.insertData(0, t); else { node = document.createTextNode(t); tag.after(node); }
     sl.collapse(node, t.length);
@@ -228,7 +264,14 @@ function leaveMention(field, text) {
     sl.collapse(node, node.length);
   }
   field.dispatchEvent(new Event("input", { bubbles: true }));
-  return true;
+}
+// Add `text` to the end of the tag's name.
+function growName(field, tag, text) {
+  let node = tag.lastChild;
+  if (!node || node.nodeType !== 3) { node = document.createTextNode(""); tag.append(node); }
+  node.appendData(nb(text));
+  getSelection().collapse(node, node.length);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 // The "+" field of claim `c`. `refocus(cid)` puts the cursor back into the field after the card re-renders.

@@ -328,6 +328,18 @@ const tests = {
     const at = [...field.childNodes].indexOf(tag) + 1;
     assert(type(field, at, "!"), "typing just after the tag is taken over");
     eq(field.querySelector(".mention").textContent, "Paper Two", "still only the name");
+    // Clicking the name edits it: typing at its end now lengthens the name, until Enter finishes.
+    tag = field.querySelector(".mention");
+    tag.dispatchEvent(new W.MouseEvent("click", { bubbles: true }));
+    assert(tag.classList.contains("editing"), "a clicked tag is being edited");
+    assert(type(tag.firstChild, tag.firstChild.length, " B"), "typing at the end of a name being edited is taken over");
+    eq(field.querySelector(".mention").textContent.replace(/\u00a0/g, " "), "Paper Two B", "the name grew");
+    const enter = new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    field.dispatchEvent(enter);
+    assert(!tag.classList.contains("editing") && !field.querySelector("br"), "Enter finishes editing, without a line break");
+    assert(type(field, [...field.childNodes].indexOf(tag) + 1, "?"), "typing after it is taken over");
+    eq(field.querySelector(".mention").textContent.replace(/\u00a0/g, " "), "Paper Two B", "and goes after the tag");
+    assert(/>Paper Two B<\/span>\?/.test(claim("b").html), "stored with the new name: " + claim("b").html);
     eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
   },
   "mention a paper with @, rename it in place, call it by that name later": async () => {
