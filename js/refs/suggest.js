@@ -213,12 +213,10 @@ export function sourceInput(c, refocus) {
       // Shift+Enter (or the row under the list): add the text as your own idea. Plain Enter is unchanged.
       if (e.shiftKey) {
         closeSugg(); const cc = claimRef(store.S, c.id)?.c; if (!cc) return;
-        if (cc.evidence.some(y => y.src === ev.src)) { toast("That source is already on this claim"); return; }
         act(() => cc.evidence.push({ ...ev, idea: true })); refocus(c.id); return;
       }
       const add = x => {
         closeSugg(); const cc = claimRef(store.S, c.id)?.c; if (!cc) return;
-        if (cc.evidence.some(y => y.src === x.src)) { toast("That source is already on this claim"); return; }
         act(() => cc.evidence.push(x)); refocus(c.id);
         if (paperRef(x.src) && !x.meta) lookupPaper(x.src);
       };

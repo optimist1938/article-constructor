@@ -181,6 +181,18 @@ const tests = {
     inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await frames();
     eq(claim("b").evidence[1], { src: "Lab notes", note: "" }, "plain Enter: a text source, not an idea");
   },
+  "the same paper twice on one claim": async () => {
+    await fresh();
+    const inp = D.getElementById("ev-a"); inp.focus(); inp.value = "arXiv:1409.0473";
+    inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await frames();
+    eq(claim("a").evidence.filter(e => e.src === "arXiv:1409.0473").length, 2, "added a second time");
+    eq($$('.claim[data-cid="a"] .cite[data-src="arXiv:1409.0473"]').length, 2, "two chips");
+    // Colouring one leaves the other as it was.
+    await tick(800);   // the page scrolls back to the "+" field, and scrolling closes the palette
+    $$('.claim[data-cid="a"] .cite[data-src="arXiv:1409.0473"]')[1].querySelector(".cite-color").click(); await frames();
+    $('.palette .pal[aria-label="green"]').click(); await frames();
+    eq(claim("a").evidence.filter(e => e.src === "arXiv:1409.0473").map(e => e.color), [undefined, "green"], "only the second is green");
+  },
   "drag a reference to reorder it and onto another claim": async () => {
     await fresh();
     const chips = () => $$('.claim[data-cid="a"] .cites .cite');

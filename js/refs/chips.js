@@ -80,6 +80,7 @@ export function citeChip(c, ev, k) {
       onclick: () => renameCite(c, ev, link) }, pencilIcon()),
     h("button", { "aria-label": "Remove source", onclick: () => { hideRef(true); act(() => c.evidence.splice(k, 1)); } }, "×"));
   // Hover: a small label with the paper's full name. The full card (authors, links) opens on a click of the venue mark.
+  chip._ev = ev;
   const tip = () => showTip(link, m && m.title ? m.title + (m.year ? ` (${m.year})` : "") : p.label);
   link.addEventListener("mouseenter", tip); link.addEventListener("focus", tip);
   link.addEventListener("mouseleave", hideTip); link.addEventListener("blur", hideTip);
@@ -115,25 +116,25 @@ function citeDrag(e, c, ev, chip) {
     // The card's lines as lists of sources, without the dragged chip; empty lines are left out.
     const lineEls = [...card.querySelectorAll(".cites .cite-line")]
       .map(el => ({ el, chips: [...el.querySelectorAll(".cite")].filter(x => x !== chip) })).filter(L => L.chips.length);
-    const lines = lineEls.map(L => L.chips.map(x => x.dataset.src));
+    const lines = lineEls.map(L => L.chips.map(x => x._ev));   // the chips' own items: the same paper may be cited twice
     const show = (l, t, w, hgt) => Object.assign(bar.style, { display: "block", left: l + "px", top: t + "px", width: w + "px", height: hgt + "px" });
     if (!lineEls.length) {
-      drop = { cid: card.dataset.cid, lines: [[ev.src]] };
+      drop = { cid: card.dataset.cid, lines: [[ev]] };
       const r = card.querySelector(".cbody").getBoundingClientRect(); show(r.left, r.bottom - 2, 60, 3); return;
     }
     const rects = lineEls.map(L => L.el.getBoundingClientRect()), y = m.clientY;
     for (let i = 0; i < rects.length; i++) {
       const r = rects[i], band = Math.min(6, r.height * 0.25);
-      if (y < r.top + band) { lines.splice(i, 0, [ev.src]); show(r.left, r.top - 4, 60, 3); drop = { cid: card.dataset.cid, lines }; return; }
+      if (y < r.top + band) { lines.splice(i, 0, [ev]); show(r.left, r.top - 4, 60, 3); drop = { cid: card.dataset.cid, lines }; return; }
       if (y <= r.bottom - band || (i === rects.length - 1 && y <= r.bottom)) {
         const cs = lineEls[i].chips; let k = 0;
         for (const x of cs) { const q = x.getBoundingClientRect(); if (m.clientX > q.left + q.width / 2) k++; }
-        lines[i].splice(k, 0, ev.src);
+        lines[i].splice(k, 0, ev);
         const q = cs[k] ? cs[k].getBoundingClientRect() : cs[k - 1].getBoundingClientRect(), x = cs[k] ? q.left - 4 : q.right + 2;
         show(x, q.top, 3, q.height); drop = { cid: card.dataset.cid, lines }; return;
       }
       if (i === rects.length - 1 || y < (r.bottom + rects[i + 1].top) / 2) {
-        lines.splice(i + 1, 0, [ev.src]); show(r.left, r.bottom + 1, 60, 3); drop = { cid: card.dataset.cid, lines }; return;
+        lines.splice(i + 1, 0, [ev]); show(r.left, r.bottom + 1, 60, 3); drop = { cid: card.dataset.cid, lines }; return;
       }
     }
   };
@@ -148,13 +149,11 @@ function citeDrag(e, c, ev, chip) {
     if (!drop) return;
     const to = claimRef(store.S, drop.cid)?.c;
     if (!to) return;
-    if (to.id !== c.id && to.evidence.some(x => x.src === ev.src)) { toast("That claim already has this source"); return; }
     act(() => {
       const from = claimRef(store.S, c.id)?.c; if (!from) return;
-      const k = from.evidence.findIndex(x => x.src === ev.src); if (k < 0) return;
-      const [item] = from.evidence.splice(k, 1);
-      const bySrc = new Map(to.evidence.map(x => [x.src, x])); bySrc.set(item.src, item);
-      placeLines(to, drop.lines.map(l => l.map(src => bySrc.get(src)).filter(Boolean)));
+      const k = from.evidence.indexOf(ev); if (k < 0) return;
+      from.evidence.splice(k, 1);
+      placeLines(to, drop.lines.map(l => l.filter(x => x === ev || to.evidence.includes(x))));
     });
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
@@ -184,6 +183,7 @@ function ideaChip(c, ev, k) {
     h("button", { class: "cite-edit", "aria-label": "Rename this idea", title: "Rename (leave empty to show the text you typed)",
       onclick: () => renameCite(c, ev, name) }, pencilIcon()),
     h("button", { "aria-label": "Remove idea", onclick: () => { hideTip(); act(() => c.evidence.splice(k, 1)); } }, "×"));
+  chip._ev = ev;
   name.addEventListener("mouseenter", () => showTip(name, (ev.label || ev.src) + (ev.venue ? " · " + ev.venue : "")));
   name.addEventListener("mouseleave", hideTip);
   mark.addEventListener("click", e => { e.stopPropagation(); hideTip(); editVenue(c, ev, mark); });
@@ -198,7 +198,7 @@ function editVenue(c, ev, mark) {
     if (done) return; done = true;
     const v = inp.value.trim().slice(0, 24);
     if (!save || v === (ev.venue || "")) { inp.replaceWith(mark); return; }
-    act(() => { const cc = claimRef(store.S, c.id)?.c, e = cc && cc.evidence.find(x => x.src === ev.src); if (!e) return; if (v) e.venue = v; else delete e.venue; });
+    act(() => { if (v) ev.venue = v; else delete ev.venue; });
   };
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); finish(false); } });
   inp.addEventListener("blur", () => finish(true));
@@ -216,7 +216,7 @@ function renameCite(c, ev, link) {
     if (!save) { inp.replaceWith(link); return; }
     const v = inp.value.trim(), label = v && v !== title ? v : "";
     if (label === (ev.label || "")) { inp.replaceWith(link); return; }
-    act(() => { const cc = claimRef(store.S, c.id)?.c, e = cc && cc.evidence.find(x => x.src === ev.src); if (!e) return; if (label) e.label = label; else delete e.label; });
+    act(() => { if (label) ev.label = label; else delete ev.label; });
   };
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); finish(false); } });
   inp.addEventListener("blur", () => finish(true));
