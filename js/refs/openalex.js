@@ -98,15 +98,22 @@ export function srcOfWork(w) {
   return ax ? "arXiv:" + ax[1] : doi ? "doi:" + doi : "openalex:" + String(w.id).split("/").pop();
 }
 
+// The full record of one work, by OpenAlex id ("W123…") or "doi:10.…" -> meta, or null if OpenAlex does not know it.
+// Free (a single-work lookup) and cached. Venue and year come from the record's published location, if it has one.
+export function workMeta(id) {
+  return cached("m:" + id.toLowerCase(), async () => {
+    try { const meta = fromWork(await get("/works/" + encodeURI(id), { select: WORK_FIELDS })); return meta.title ? meta : null; }
+    catch (e) { if (e.kind === "notfound") return null; throw e; }
+  });
+}
+
 // Full details for a paper reference (from parse.js paperRef) -> meta, or null if OpenAlex does not know it.
 export function lookupMeta(p) {
   const id = p.kind === "oa" ? p.id : "doi:" + p.doi;
   return cached("w:" + id.toLowerCase(), async () => {
-    let w;
-    try { w = await get("/works/" + encodeURI(id), { select: WORK_FIELDS }); }
-    catch (e) { if (e.kind === "notfound") return null; throw e; }
-    const meta = fromWork(w);
-    if (!meta.title) return null;
+    const found = await workMeta(id);
+    if (!found) return null;
+    const meta = { ...found };
     // A preprint record may not know where the paper was published: look for a published record with the same title.
     if (!meta.venue && !searchesBlocked()) try {
       const q = await get("/works", { per_page: 8, select: WORK_FIELDS, filter: "title.search:" + meta.title.replace(/[,:|]/g, " ") });
@@ -117,12 +124,14 @@ export function lookupMeta(p) {
   });
 }
 
-// Suggestions while typing (free). -> [{ src, meta: { title, authors, year, venue } }]
+// Suggestions while typing (free). -> [{ src, oa, meta: { title, authors, year, venue } }]
+// Autocomplete gives only a title, an author hint and ids, never the venue or year: `oa` (the OpenAlex id) lets the
+// caller fetch the full record with workMeta().
 export function autocomplete(q) {
   q = q.slice(0, 200);
   return cached("ac:" + normTitle(q), async () => {
     const j = await get("/autocomplete/works", { q });
-    return (j.results || []).slice(0, 8).map(r => ({ src: srcOfWork(r),
+    return (j.results || []).slice(0, 8).map(r => ({ src: srcOfWork(r), oa: String(r.id || "").split("/").pop(),
       meta: { title: String(r.display_name || "").replace(/\s+/g, " ").trim(), authors: String(r.hint || "").replace(/,?\s*et al\.?$/, "").split(/,\s*/).filter(Boolean), year: "", venue: "" } }));
   });
 }

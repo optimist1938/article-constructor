@@ -8,7 +8,7 @@ import { h, toast } from "../ui/dom.js";
 import { store, act } from "../state/store.js";
 import { allClaims, claimRef } from "../state/model.js";
 import { parsePaper, paperRef, citeWho, venueShort, normTitle } from "./parse.js";
-import { autocomplete, findByText, netMsg } from "./openalex.js";
+import { autocomplete, workMeta, findByText, netMsg } from "./openalex.js";
 import { lookupPaper } from "./chips.js";
 
 // Papers already cited anywhere on the map.
@@ -28,7 +28,7 @@ const knownPaper = src => mapPapers().find(o => o.src === src && o.meta) || null
 // A suggestion -> a new evidence item. Online suggestions carry only a sketch of the details; the full ones are looked up.
 function paperEv(o, note) {
   const ev = { src: o.src, note: note || "" };
-  if (o.meta && !o.online) ev.meta = JSON.parse(JSON.stringify(o.meta));
+  if (o.meta && !o.partial && !(o.online && !o.meta.venue)) ev.meta = JSON.parse(JSON.stringify(o.meta));
   if (o.label) ev.label = o.label;
   return ev;
 }
@@ -67,8 +67,16 @@ function showSugg(input) {
       const have = new Set(sugg.items.flatMap(o => [o.src, normTitle(o.meta && o.meta.title)]));
       const onMap = new Map(mapPapers().map(o => [o.src.toLowerCase(), o]));
       sugg.items = [...sugg.items, ...list.filter(o => !have.has(o.src) && !have.has(normTitle(o.meta.title)))
-        .map(o => onMap.get(o.src.toLowerCase()) || { ...o, online: true })].slice(0, 8);
+        .map(o => onMap.get(o.src.toLowerCase()) || { ...o, meta: { ...o.meta }, online: true, partial: true })].slice(0, 8);
       sugg.pending = false; paintSugg(input, q);
+      // Autocomplete has no venue or year: fetch each suggestion's full record (free, cached) and repaint as they arrive.
+      for (const o of sugg.items.filter(x => x.partial && x.oa)) {
+        workMeta(o.oa).then(m => {
+          if (!m || seq !== sugg.seq || !sugg.items.includes(o)) return;
+          o.meta = m; o.partial = false;
+          if (document.activeElement === input) paintSugg(input, q);
+        }).catch(() => {});
+      }
     }, 220);
   }
   paintSugg(input, q);
@@ -82,7 +90,8 @@ function paintSugg(input, q) {
   input.setAttribute("aria-expanded", "true"); input.setAttribute("aria-controls", "sugg-list");
   const rows = sugg.items.map((o, i) => {
     const m = o.meta || {}, who = m.authors && m.authors.length ? citeWho({ authors: m.authors }) : "";
-    const vs = venueShort(m.venue) || (String(o.src).startsWith("arXiv:") ? "arXiv" : "");
+    // No badge until the full record says where the paper appeared; "arXiv" only for a preprint known to have no venue.
+    const vs = venueShort(m.venue) || (!o.partial && String(o.src).startsWith("arXiv:") ? "arXiv" : "");
     return h("div", { class: "sg-item", role: "option", id: "sg-" + i, "aria-selected": String(i === sugg.k),
         onclick: () => { sugg.k = i; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); },
         onmousemove: () => setSugg(i) },
