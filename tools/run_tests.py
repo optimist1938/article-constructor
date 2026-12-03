@@ -61,7 +61,8 @@ def main():
     server = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/tests/?report=1"
-    with tempfile.TemporaryDirectory() as profile:
+    # Chrome may still be writing to its profile as it exits, so leftovers are not an error.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         proc = subprocess.Popen(
             [chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
              f"--user-data-dir={profile}", "--window-size=1800,1200", url],
