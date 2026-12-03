@@ -3,6 +3,8 @@
 // renamed paper works like a tag) and OpenAlex autocomplete (free, one request per pause in typing).
 // Enter adds: the highlighted suggestion; else a pasted link or id; else a typed title found in OpenAlex; else the
 // text as a free-text source. "Source · note" (or " | ", " — ", " - ") adds a note to the source.
+// The same list also serves "@" in a comment (mentionInput): typing @ and part of a title, an author or a name mentions
+// a paper, from the map or from OpenAlex.
 
 import { h, toast } from "../ui/dom.js";
 import { store, act } from "../state/store.js";
@@ -51,12 +53,15 @@ function rankPapers(q) {
 }
 
 // ---------- the suggestion list ----------
-const sugg = { el: null, input: null, items: [], k: -1, pending: false, seq: 0, timer: 0 };
-function showSugg(input) {
-  const q = input.value.trim().replace(/\s[·|—-]\s.*$/, "");
+// `onPick` is set while the list serves an @mention: choosing a row calls it instead of pressing Enter in the field.
+const sugg = { el: null, input: null, items: [], k: -1, pending: false, seq: 0, timer: 0, onPick: null };
+function showSugg(input, query) {
+  const q = query != null ? query.trim() : input.value.trim().replace(/\s[·|—-]\s.*$/, "");
   sugg.input = input;
-  if (q.length < 2) return closeSugg();
-  sugg.items = rankPapers(q); sugg.k = -1;
+  if (q.length < 2 && !sugg.onPick) return closeSugg();
+  // A bare "@" lists the papers already on the map.
+  sugg.items = q.length < 2 ? mapPapers().slice(0, 8) : rankPapers(q); sugg.k = -1;
+  if (q.length < 2) { clearTimeout(sugg.timer); sugg.pending = false; paintSugg(input, q); return; }
   clearTimeout(sugg.timer);
   sugg.pending = q.length >= 3 && !parsePaper(q) && !netMsg().startsWith("OpenAlex cannot");
   if (sugg.pending) {
@@ -93,12 +98,14 @@ function paintSugg(input, q) {
     // No badge until the full record says where the paper appeared; "arXiv" only for a preprint known to have no venue.
     const vs = venueShort(m.venue) || (!o.partial && String(o.src).startsWith("arXiv:") ? "arXiv" : "");
     return h("div", { class: "sg-item", role: "option", id: "sg-" + i, "aria-selected": String(i === sugg.k),
-        onclick: () => { sugg.k = i; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); },
+        onclick: () => { sugg.k = i; if (sugg.onPick) pickMention(); else input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); },
         onmousemove: () => setSugg(i) },
       h("div", { class: "sg-title" }, o.label ? h("span", { class: "sg-label" }, o.label) : null, m.title || o.src),
       h("div", { class: "sg-meta" }, [who, vs, m.year].filter(Boolean).join(" · "), o.onMap ? h("span", { class: "sg-on" }, "on the map") : null));
   });
-  const hint = rows.length ? (sugg.pending ? "Searching for more papers… · ↑↓ to choose · Enter to add" : "↑↓ to choose · Enter to add")
+  const verb = sugg.onPick ? "mention" : "add";
+  const hint = sugg.onPick && !rows.length && !sugg.pending ? (q.length < 2 ? "Type part of a paper title or an author to mention it" : netMsg() || "No paper matches")
+    : rows.length ? (sugg.pending ? `Searching for more papers… · ↑↓ to choose · Enter to ${verb}` : `↑↓ to choose · Enter to ${verb}`)
     : sugg.pending ? "Searching papers…"
     : parsePaper(q) ? "Enter adds the link; its details are filled in from OpenAlex."
     : netMsg() || "No paper matches. Enter looks the title up, or adds it as a text source.";
@@ -120,9 +127,57 @@ export function closeSugg() {
   clearTimeout(sugg.timer); sugg.seq++;
   if (sugg.el) sugg.el.classList.remove("on");
   if (sugg.input) { sugg.input.setAttribute("aria-expanded", "false"); sugg.input.removeAttribute("aria-activedescendant"); }
-  sugg.items = []; sugg.k = -1; sugg.pending = false;
+  sugg.items = []; sugg.k = -1; sugg.pending = false; sugg.onPick = null;
 }
 addEventListener("scroll", () => closeSugg(), { passive: true });
+
+// ---------- @mentions in a comment ----------
+// The text a mention shows after "@": the name someone gave the paper, else "Author et al. 2017", else the title.
+export function mentionLabel(o) {
+  const m = o.meta || {};
+  if (o.label) return o.label;
+  const who = m.authors && m.authors.length ? citeWho(m) : "";
+  if (who) return who + (m.year ? " " + m.year : "");
+  if (m.title) return m.title.length > 40 ? m.title.slice(0, 38).trim() + "…" : m.title;
+  return paperRef(o.src)?.id || o.src;
+}
+function pickMention() {
+  const o = sugg.items[sugg.k] || sugg.items[0], fn = sugg.onPick;
+  closeSugg(); if (o && fn) fn(o);
+}
+// Wire "@" into a comment field. `onMention(ref, at)` gets an evidence-like item for the chosen paper and the label
+// that now follows the "@" in the text (the field's text is already updated and an input event sent).
+// `taken()` lists the labels already mentioned, so typing on after a finished mention does not search again.
+export function mentionInput(field, onMention, taken = () => []) {
+  const atQuery = () => {
+    const before = field.value.slice(0, field.selectionStart);
+    const m = before.match(/(?:^|\s)@([^@\n]{0,60})$/);
+    if (!m || taken().some(at => m[1].startsWith(at) && m[1].length > at.length)) return null;
+    return { q: m[1], from: before.length - m[1].length - 1 };
+  };
+  field.addEventListener("input", () => {
+    const a = atQuery();
+    if (!a) { if (sugg.input === field && sugg.onPick) closeSugg(); return; }
+    sugg.onPick = o => {
+      const at = mentionLabel(o), end = field.selectionStart, ins = "@" + at + " ";
+      field.value = field.value.slice(0, a.from) + ins + field.value.slice(end).replace(/^ /, "");
+      field.selectionStart = field.selectionEnd = a.from + ins.length;
+      const ref = paperEv(o, ""); delete ref.note; ref.at = at;
+      onMention(ref);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      if (!ref.meta) lookupPaper(ref.src);
+      field.focus();
+    };
+    showSugg(field, a.q);
+  });
+  field.addEventListener("keydown", e => {
+    if (!(sugg.el && sugg.input === field && sugg.onPick)) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (sugg.items.length) { e.preventDefault(); moveSugg(e.key === "ArrowDown" ? 1 : -1); } return; }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSugg(); return; }
+    if ((e.key === "Enter" || e.key === "Tab") && sugg.items.length) { e.preventDefault(); pickMention(); }
+  });
+  field.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== field && sugg.input === field) closeSugg(); }, 120));
+}
 
 // The "+" field of claim `c`. `refocus(cid)` puts the cursor back into the field after the card re-renders.
 export function sourceInput(c, refocus) {

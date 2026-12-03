@@ -47,6 +47,7 @@ export function outlineText(S) {
         for (const ev of c.evidence) out.push(`  - ${ev.meta ? `${citeWho(ev.meta)} ${ev.meta.year}, "${ev.meta.title}"${ev.meta.venue ? ", " + ev.meta.venue : ""}, ` : ""}${ev.src}${ev.note ? " · " + ev.note : ""}`);
         if (c.fix) out.push(`  - would fix it: ${c.fix}`);
         if (c.note) out.push(`  - comment: ${c.note}`);
+        for (const r of c.noteRefs || []) out.push(`    - @${r.at}: ${r.meta ? `"${r.meta.title}", ` : ""}${r.src}`);
       }
       out.push("");
     }

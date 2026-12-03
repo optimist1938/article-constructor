@@ -168,6 +168,28 @@ const tests = {
     $('.claim[data-cid="b"] .cdel').click(); await frames();
     eq(claim("b").note, "", "deleted");
   },
+  "mention a paper with @ in a comment": async () => {
+    await fresh();
+    $('.claim[data-cid="b"] .cadd').click(); await frames();
+    const field = D.getElementById("cm-b");
+    const type = v => { field.value = v; field.setSelectionRange(v.length, v.length); field.dispatchEvent(new W.Event("input", { bubbles: true })); };
+    type("Compare with @");
+    assert($$(".sugg.on .sg-item").length === 2, "a bare @ lists the papers on the map");
+    type("Compare with @Paper Two");
+    field.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await frames();
+    eq(field.value, "Compare with @Writer 2015 ", "the mention is written into the text");
+    eq(claim("b").noteRefs.map(r => [r.src, r.at]), [["arXiv:1412.6980", "Writer 2015"]], "the paper is kept with the comment");
+    type("Compare with @Writer 2015 here");
+    assert(!$(".sugg.on"), "typing on after a mention does not search again");
+    field.blur(); await frames();
+    const link = $('.claim[data-cid="b"] .cview .mention');
+    assert(link && link.textContent === "@Writer 2015", "out of the field the mention is a link");
+    eq(validate(JSON.parse(JSON.stringify(S()))), [], "a map with a mention is valid");
+    D.querySelector('.claim[data-cid="b"] .cview').click(); await frames();
+    type("Compare with nothing");
+    assert(!claim("b").noteRefs, "a mention edited away is dropped");
+  },
   "undo and redo": async () => {
     await fresh();
     assert($("#undo").disabled, "nothing to undo on a freshly opened map");

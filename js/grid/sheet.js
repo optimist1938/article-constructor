@@ -1,12 +1,12 @@
 // The open section: its title, point, and the grid of claim cards with their arrows.
 
-import { h, toast } from "../ui/dom.js";
+import { h, toast, bubbleIcon } from "../ui/dom.js";
 import { store, act, changed, undo } from "../state/store.js";
 import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf } from "../state/model.js";
-import { richField, richOf, plainField } from "../ui/richtext.js";
+import { richField, richOf, plainField, autosize } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
-import { citeChip } from "../refs/chips.js";
-import { sourceInput } from "../refs/suggest.js";
+import { citeChip, showRef, hideRef } from "../refs/chips.js";
+import { sourceInput, mentionInput } from "../refs/suggest.js";
 import { startDrag, dragState } from "./drag.js";
 import { drawArrows, watchClaims } from "./arrows.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
@@ -127,22 +127,59 @@ function claimCard(sec, c, i) {
 }
 
 // A comment on a claim, of any status: what bothers you about it (stored as the claim's `note`).
-// A non-empty comment always shows as a bubble under the card. "💬 comment" in the meta row opens an empty one;
+// A non-empty comment always shows as a bubble under the card. "comment" in the meta row opens an empty one;
 // leaving it empty closes it again. Both are built every time and only shown or hidden, so opening and closing
 // never repaints the section (a repaint on blur would swallow the click that caused it).
+// Typing "@" mentions a paper (see mentionInput): the text keeps "@Vaswani et al. 2017" and the paper is kept in
+// `noteRefs` as { src, at, meta?, label? }, `at` being the text after the "@". Out of the field, mentions show as links
+// that open the reference card on hover; a mention whose text was edited away is dropped.
 function commentBox(c) {
   const has = () => !!(c.note || "").trim();
-  const field = plainField("textarea", { id: "cm-" + c.id, class: "cfield", value: c.note || "", rows: 1, snapKey: "cm" + c.id,
-    placeholder: "What bothers you about this claim?", "aria-label": "Comment on this claim",
-    oninput: e => { if (e.target.value) c.note = e.target.value; else c.note = ""; changed(); paintQueue(); drawArrows(); },
-    onkeydown: e => { if (e.key === "Escape") field.blur(); } });
+  const field = plainField("textarea", { id: "cm-" + c.id, class: "cfield", value: c.note || "", rows: 1, snapKey: "cm" + c.id, hidden: true,
+    placeholder: "What bothers you about this claim? @ mentions a paper", "aria-label": "Comment on this claim",
+    oninput: e => {
+      c.note = e.target.value || "";
+      if (c.noteRefs) { c.noteRefs = c.noteRefs.filter(r => c.note.includes("@" + r.at)); if (!c.noteRefs.length) delete c.noteRefs; }
+      changed(); paintQueue(); drawArrows();
+    } });
+  mentionInput(field, ref => {
+    const list = (c.noteRefs || []).filter(r => r.src !== ref.src || r.at !== ref.at);
+    c.noteRefs = [...list, ref];
+  }, () => (c.noteRefs || []).map(r => r.at));
+  field.addEventListener("keydown", e => { if (e.key === "Escape" && !e.defaultPrevented) field.blur(); });
+  const view = h("div", { class: "cview", title: "Click to edit",
+    onclick: e => { if (e.target.closest("a")) return; edit(); } });
+  const paintView = () => view.replaceChildren(...commentNodes(c));
+  const edit = () => { view.hidden = true; field.hidden = false; drawArrows(); field.focus(); autosize(field); };
   const box = h("div", { class: "comment", hidden: !has() },
-    h("span", { class: "cicon", "aria-hidden": "true" }, "💬"), field,
-    h("button", { class: "cdel", "aria-label": "Delete comment", title: "Delete comment", onclick: () => act(() => { c.note = ""; }) }, "×"));
-  const add = h("button", { class: "from more cadd", hidden: has(), title: "Comment: what bothers you about this claim",
-    onclick: () => { add.hidden = true; box.hidden = false; drawArrows(); field.focus(); } }, "💬 comment");
-  field.addEventListener("blur", () => { if (has()) return; c.note = ""; box.hidden = true; add.hidden = false; drawArrows(); });
+    h("span", { class: "cicon" }, bubbleIcon()), h("div", { class: "cmain" }, view, field),
+    h("button", { class: "cdel", "aria-label": "Delete comment", title: "Delete comment", onclick: () => act(() => { c.note = ""; delete c.noteRefs; }) }, "×"));
+  paintView();
+  const add = h("button", { class: "from more cadd", hidden: has(), title: "Comment: what bothers you about this claim (@ mentions a paper)",
+    onclick: () => { add.hidden = true; box.hidden = false; edit(); } }, bubbleIcon(), "comment");
+  field.addEventListener("blur", () => {
+    field.hidden = true; view.hidden = false;
+    if (has()) paintView();
+    else { c.note = ""; delete c.noteRefs; box.hidden = true; add.hidden = false; }
+    drawArrows();
+  });
   return { box, add };
+}
+// The comment's text with each "@mention" as a link to the paper (hover: the reference card).
+function commentNodes(c) {
+  const text = c.note || "", refs = (c.noteRefs || []).filter(r => r.at).sort((a, b) => b.at.length - a.at.length);
+  if (!refs.length) return [text];
+  const re = new RegExp("@(" + refs.map(r => r.at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "g");
+  const out = []; let last = 0, m;
+  while ((m = re.exec(text))) {
+    out.push(text.slice(last, m.index));
+    const r = refs.find(x => x.at === m[1]), p = paperRef(r.src);
+    const a = h("a", { class: "mention", href: (r.meta && r.meta.url) || (p && p.url) || "#", target: "_blank", rel: "noopener" }, "@" + m[1]);
+    if (p) { a.addEventListener("mouseenter", () => showRef(a, r, p)); a.addEventListener("mouseleave", () => hideRef()); }
+    out.push(a); last = m.index + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out;
 }
 
 // Optional fields of a claim (schema v1): where the paper supports it, what evidence would fix a gap.

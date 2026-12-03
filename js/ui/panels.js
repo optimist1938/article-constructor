@@ -1,7 +1,7 @@
 // The overview panels: the coloured bar with its legend, the dial, the section list (rail) and the Gaps list (queue).
 // All of them count the open section, or the whole paper when "General · all gaps" is chosen (store.gapScope).
 
-import { h, s } from "./dom.js";
+import { h, s, bubbleIcon } from "./dom.js";
 import { store, act } from "../state/store.js";
 import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid } from "../state/model.js";
 import { els, select, paintScope } from "./render.js";
@@ -101,7 +101,7 @@ export function paintQueue() {
   const comments = commented.length ? [h("div", { class: "qgrp cmts" }, `Comments · ${commented.length}`),
     ...commented.map(({ sec, c, n }) => h("button", { class: "qitem", onclick: () => select(sec.id, c.id) },
       h("span", { class: "rlab" }, all ? labelOf(S, sec) : n),
-      h("span", {}, h("span", { class: "qcomment" }, "💬 " + c.note), c.text || "(empty claim)")))] : [];
+      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + c.note), c.text || "(empty claim)")))] : [];
   els.queue.replaceChildren(h("h2", {}, "Gaps"), h("div", { class: "qwhere" }, scopeName()), sw,
     h("p", {}, S.mode === "plan" ? "Claims still to be backed in your paper." : S.mode === "review" ? "Points the authors should answer, with what would fix each." : "Claims the paper supports weakly or not at all."),
     ...(here ? [...block("missing"), ...block("shaky"), ...block("question")] : [h("div", { class: "qnone" }, all ? "No shaky, missing or open claims." : "Nothing shaky, missing or open in this section.")]),

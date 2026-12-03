@@ -68,6 +68,7 @@ export function validate(S) {
       if (!Array.isArray(c.evidence)) err.push(`${cw}: evidence should be a list`);
       else c.evidence.forEach((e, k) => { if (!e || typeof e.src !== "string" || !e.src) err.push(`${cw}, source ${k + 1}: missing src`); });
       if (c.from != null && !(Array.isArray(c.from) && c.from.every(x => typeof x === "string"))) err.push(`${cw}: from should be a list of claim ids`);
+      if (c.noteRefs != null && !(Array.isArray(c.noteRefs) && c.noteRefs.every(r => r && typeof r.src === "string" && typeof r.at === "string"))) err.push(`${cw}: noteRefs should be a list of { src, at }`);
       if (c.row != null && !Number.isInteger(c.row)) err.push(`${cw}: row should be a whole number`);
     });
   });

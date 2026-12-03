@@ -11,7 +11,7 @@ import { lookupMeta, netMsg } from "./openalex.js";
 
 const lookState = new Map(); // src -> "busy" | "failed"
 
-// Fill in paper details for every evidence item with this `src` that has none yet.
+// Fill in paper details for every evidence item (and every @mention in a comment) with this `src` that has none yet.
 export async function lookupPaper(src) {
   const p = paperRef(src); if (!p || lookState.has(src)) return;
   lookState.set(src, "busy");
@@ -24,7 +24,7 @@ export async function lookupPaper(src) {
     return;
   }
   lookState.delete(src);
-  quietAct(() => { for (const x of allClaims(store.S)) for (const ev of x.evidence || []) if (ev.src === src && !ev.meta) ev.meta = JSON.parse(JSON.stringify(meta)); });
+  quietAct(() => { for (const x of allClaims(store.S)) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src && !ev.meta) ev.meta = JSON.parse(JSON.stringify(meta)); });
 }
 
 export function citeChip(c, ev, k) {
@@ -123,7 +123,7 @@ function renameCite(c, ev, link) {
 
 // ---------- the reference card shown on hover ----------
 let refEl = null, refTimer = 0;
-function showRef(anchor, ev, p) {
+export function showRef(anchor, ev, p) {
   clearTimeout(refTimer);
   if (!refEl) {
     refEl = h("div", { class: "refcard", role: "tooltip" });

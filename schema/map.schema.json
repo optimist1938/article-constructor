@@ -51,7 +51,22 @@
         "row": { "type": "integer", "minimum": 0, "description": "Grid row within the section; claims with the same row sit side by side. Filled in when missing." },
         "where": { "type": "string", "description": "Where the paper supports or makes the claim: page, section, figure, table, e.g. \"p. 4, §3.2, Fig. 2\"." },
         "fix": { "type": "string", "description": "For a gap: what evidence would close it." },
-        "note": { "type": "string", "description": "A comment on the claim: what bothers you about it. Shown as a bubble under the card and listed under Comments in the Gaps panel." }
+        "note": { "type": "string", "description": "A comment on the claim: what bothers you about it. Shown as a bubble under the card and listed under Comments in the Gaps panel. May mention papers as \"@<at>\" (see noteRefs)." },
+        "noteRefs": {
+          "type": "array",
+          "description": "Papers mentioned in the comment with @. `at` is the text that follows the @ in `note`.",
+          "items": {
+            "type": "object",
+            "required": ["src", "at"],
+            "properties": {
+              "src": { "type": "string", "minLength": 1, "description": "The paper, as in evidence: \"arXiv:<id>\", \"doi:<doi>\" or \"openalex:W<digits>\"." },
+              "at": { "type": "string", "minLength": 1, "description": "The text that follows the @ in the comment." },
+              "label": { "type": "string" },
+              "meta": { "type": "object", "description": "Paper details, as in evidence." }
+            },
+            "additionalProperties": false
+          }
+        }
       },
       "additionalProperties": false
     },
