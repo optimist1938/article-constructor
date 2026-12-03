@@ -82,7 +82,6 @@
         "note": { "type": "string", "description": "Short note on how this source supports the claim." },
         "label": { "type": "string", "description": "A name shown on the chip in place of the paper title." },
         "color": { "enum": ["red", "orange", "yellow", "green", "teal", "blue", "violet", "pink"], "description": "Group colour of this reference chip. Only this chip: the same paper elsewhere keeps its own colour." },
-        "venue": { "type": "string", "description": "For a source that is not a paper (your own idea, a report): where it appeared, shown as its badge." },
         "line": { "type": "integer", "minimum": 0, "description": "References of a claim that follow each other and have the same line sit on one line; without it a reference has a line of its own." },
         "meta": {
           "type": "object",

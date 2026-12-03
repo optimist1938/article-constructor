@@ -12,7 +12,6 @@ Show a research paper as a map of its argument: the claims it makes, the evidenc
   - **question:** an open decision ("should we include this at all?"), or a point a reader wants the authors to answer. It shows in blue with a dotted number.
 - **Arrows** run from a claim to the claims it rests on. Click a claim's number, then the numbers of its premises. Drag a card by its number to move it beside another card or onto its own row.
 - **Evidence** is attached as reference chips. Type a paper title, an author, an arXiv or DOI link, or any free text into a card's **+** field. Paper chips get their title, authors, year and venue from [OpenAlex](https://openalex.org). Hover a chip to see the paper's full name; click its venue mark (the coloured badge) for the full card with authors and links. You can rename a chip, drag it to reorder it, or drag it onto another claim to move it there. Drop a chip beside another to put them on one line, or between lines to give it a line of its own. The **colour dot** on a chip gives that chip a group colour (eight to choose from). The colour stays on the chip you coloured: the same paper cited on another claim keeps its own colour.
-- **Your own ideas** go in the same **+** field: type the idea and press **Shift+Enter**, or pick **Add … as my own idea** at the bottom of the list. Text that matches no paper also becomes an idea when you press Enter. An idea is a chip like a paper's, which you can colour, rename, drag and put on a line with papers. Its badge reads *idea*; click the badge to choose a venue (ICML, NeurIPS, a workshop…). Papers found in OpenAlex work exactly as before.
 - Each claim can also record **where** the paper supports it (page, section, figure) and **what would fix** a gap.
 - **Comments:** any card, whatever its status, can carry a comment saying what bothers you about it. Hover a card and click **comment** (the little speech bubble); the comment shows as a bubble under the card, and the Gaps list collects all comments under **Comments**. Type **@** in a comment to mention a paper from the map or from OpenAlex: it shows as a tag with the paper's title, right in the text you are typing. Edit the name inside the tag to call the paper something shorter; every name you give a paper is remembered on the map, so typing **@** and that name finds it again, and one paper can have several names. Hover a tag for the paper's full name.
 - **Formatting:** select text in a claim, the thesis or a section's point to make it bold, italic, underlined or struck through, or to colour or highlight it. A colour covers only the selected text, and the bar marks the colour already there; click it again to take it off.
@@ -92,7 +91,7 @@ A map is one JSON object, described by [`schema/map.schema.json`](schema/map.sch
       "note": "Is this ablation on the same data?",  // optional: a comment on the claim
       "evidence": [
         { "src": "arXiv:1607.06450", "note": "", "meta": { "title": "Layer Normalization", "authors": ["…"], "year": "2016", "venue": "", "url": "" } },
-        { "src": "Lab notebook, week 3", "note": "raw data", "venue": "Report" }
+        { "src": "Lab notebook, week 3", "note": "raw data" }
       ]
     }]
   }]
