@@ -75,6 +75,16 @@ async function fresh(sec = "s1") {
   await frames();
 }
 
+// Put `text` in a comment editor with the cursor at its end, as if typed. Mention tags already in it are kept.
+function typeIn(field, text) {
+  field.focus();
+  const tags = [...field.childNodes].filter(n => n.nodeType === 1 && n.classList.contains("mention"));
+  if (!tags.length) field.textContent = text; else field.append(text);
+  const last = field.lastChild, r = D.createRange(); r.setStart(last, last.length); r.collapse(true);
+  const sl = W.getSelection(); sl.empty(); sl.addRange(r);
+  field.dispatchEvent(new W.Event("input", { bubbles: true }));
+}
+
 // ---------- tests ----------
 const tests = {
   "schema: the example map is valid and the prototype format migrates": async () => {
@@ -161,41 +171,43 @@ const tests = {
     assert(!box().hidden && D.activeElement === field, "the box opens with the cursor in it");
     field.blur(); await frames();
     assert(box().hidden && claim("b").note === "", "left empty, it closes again");
-    add().click(); field.value = "Is this on the same data?"; field.dispatchEvent(new W.Event("input", { bubbles: true })); field.blur(); await frames();
+    add().click(); typeIn(field, "Is this on the same data?"); field.blur(); await frames();
     eq(claim("b").note, "Is this on the same data?", "the comment is stored");
     assert(!box().hidden, "a comment stays visible");
     assert($$(".queue .qcomment").some(x => x.textContent.includes("same data")), "the Gaps list shows it under Comments");
     $('.claim[data-cid="b"] .cdel').click(); await frames();
     eq(claim("b").note, "", "deleted");
   },
-  "mention a paper with @ in a comment": async () => {
+  "mention a paper with @, rename it in place, call it by that name later": async () => {
     await fresh();
     $('.claim[data-cid="b"] .cadd').click(); await frames();
     const field = D.getElementById("cm-b");
-    const type = v => { field.value = v; field.setSelectionRange(v.length, v.length); field.dispatchEvent(new W.Event("input", { bubbles: true })); };
-    type("Compare with @");
+    typeIn(field, "Compare with @");
     assert($$(".sugg.on .sg-item").length === 2, "a bare @ lists the papers on the map");
-    type("Compare with @Paper Two");
+    typeIn(field, "Compare with @Paper Two");
     field.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     await frames();
-    eq(field.value, "Compare with @Paper Two ", "the mention is written into the text");
+    const tag = field.querySelector(".mention");
+    assert(tag && tag.textContent === "Paper Two", "the mention is a tag in the editor, named after the paper");
+    eq(claim("b").note, "Compare with @Paper Two", "stored as text");
     eq(claim("b").noteRefs.map(r => [r.src, r.at]), [["arXiv:1412.6980", "Paper Two"]], "the paper is kept with the comment");
-    type("Compare with @Paper Two here");
-    assert(!$(".sugg.on"), "typing on after a mention does not search again");
-    field.blur(); await frames();
-    const link = $('.claim[data-cid="b"] .cview .mention');
-    assert(link && link.textContent === "Paper Two", "out of the field the mention shows the paper's name");
     eq(validate(JSON.parse(JSON.stringify(S()))), [], "a map with a mention is valid");
-    link.click(); await frames();
-    const inp = $('.claim[data-cid="b"] .mention-in');
-    assert(inp, "clicking a mention lets you rename it");
-    inp.value = "Paper 2"; inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await frames();
-    eq(claim("b").note, "Compare with @Paper 2 here", "the new name is in the text");
+    // Rename inside the tag.
+    tag.firstChild.data = "Paper 2"; field.dispatchEvent(new W.Event("input", { bubbles: true }));
+    eq(claim("b").note, "Compare with @Paper 2", "the new name is in the text");
     eq(claim("b").noteRefs[0].at, "Paper 2", "and on the mention");
-    eq($('.claim[data-cid="b"] .mention').textContent, "Paper 2", "the mention shows the new name");
-    D.querySelector('.claim[data-cid="b"] .cview').click(); await frames();
-    type("Compare with nothing");
-    assert(!claim("b").noteRefs, "a mention edited away is dropped");
+    field.blur(); await frames();
+    // Later, on another claim, the paper is found by that name and mentioned under it.
+    $('.claim[data-cid="c"] .cadd').click(); await frames();
+    const f2 = D.getElementById("cm-c");
+    typeIn(f2, "See @Paper 2");
+    const row = $(".sugg.on .sg-item");
+    assert(row && row.textContent.includes("Paper 2") && row.textContent.includes("Paper Two"), "the name finds the paper");
+    f2.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await frames();
+    eq(claim("c").noteRefs.map(r => [r.src, r.at]), [["arXiv:1412.6980", "Paper 2"]], "mentioned under that name");
+    // Emptying the tag drops the mention.
+    field.querySelector(".mention").firstChild.data = ""; field.dispatchEvent(new W.Event("input", { bubbles: true }));
+    assert(!claim("b").noteRefs, "an emptied mention is dropped");
   },
   "colour a paper as a group": async () => {
     await fresh();

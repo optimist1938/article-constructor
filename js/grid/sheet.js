@@ -1,9 +1,9 @@
 // The open section: its title, point, and the grid of claim cards with their arrows.
 
 import { h, toast, bubbleIcon } from "../ui/dom.js";
-import { store, act, changed, undo } from "../state/store.js";
+import { store, act, changed, undo, snapshot, endTyping } from "../state/store.js";
 import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf } from "../state/model.js";
-import { richField, richOf, plainField, autosize } from "../ui/richtext.js";
+import { richField, richOf, plainField } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
 import { citeBlock, showRef, hideRef } from "../refs/chips.js";
 import { sourceInput, mentionInput } from "../refs/suggest.js";
@@ -127,80 +127,83 @@ function claimCard(sec, c, i) {
 
 // A comment on a claim, of any status: what bothers you about it (stored as the claim's `note`).
 // A non-empty comment always shows as a bubble under the card. "comment" in the meta row opens an empty one;
-// leaving it empty closes it again. Both are built every time and only shown or hidden, so opening and closing
-// never repaints the section (a repaint on blur would swallow the click that caused it).
-// Typing "@" mentions a paper (see mentionInput): the text keeps "@Vaswani et al. 2017" and the paper is kept in
-// `noteRefs` as { src, at, meta?, label? }, `at` being the text after the "@". Out of the field, mentions show as links
-// that open the reference card on hover; a mention whose text was edited away is dropped.
+// leaving it empty closes it again (shown or hidden only, never a repaint, which would swallow the click that caused it).
+// The comment is edited in place, mentions included: typing "@" picks a paper (see mentionInput) and puts in a tag
+// with its name. The name is edited right inside the tag; every name given to a paper becomes a name you can call
+// it by in later mentions. Stored as text with "@<name>" plus `noteRefs`, one { src, at, meta?, label?, color? } per
+// mention, `at` being the name.
 function commentBox(c) {
   const has = () => !!(c.note || "").trim();
-  const field = plainField("textarea", { id: "cm-" + c.id, class: "cfield", value: c.note || "", rows: 1, snapKey: "cm" + c.id, hidden: true,
-    placeholder: "What bothers you about this claim? @ mentions a paper", "aria-label": "Comment on this claim",
-    oninput: e => {
-      c.note = e.target.value || "";
-      if (c.noteRefs) { c.noteRefs = c.noteRefs.filter(r => c.note.includes("@" + r.at)); if (!c.noteRefs.length) delete c.noteRefs; }
+  const field = h("div", { id: "cm-" + c.id, class: "cfield", contenteditable: "true", role: "textbox", "aria-multiline": "true",
+    "aria-label": "Comment on this claim", "data-ph": "What bothers you about this claim? @ mentions a paper",
+    onfocus: () => endTyping(),
+    oninput: () => {
+      snapshot("cm" + c.id);
+      const r = readComment(field);
+      c.note = r.note; if (r.refs.length) c.noteRefs = r.refs; else delete c.noteRefs;
       changed(); paintQueue(); drawArrows();
-    } });
-  mentionInput(field, ref => {
-    const list = (c.noteRefs || []).filter(r => r.src !== ref.src || r.at !== ref.at);
-    c.noteRefs = [...list, ref];
-  }, () => (c.noteRefs || []).map(r => r.at));
-  field.addEventListener("keydown", e => { if (e.key === "Escape" && !e.defaultPrevented) field.blur(); });
-  const view = h("div", { class: "cview", title: "Click to edit",
-    onclick: e => { if (e.target.closest(".mention, .mention-in")) return; edit(); } });
-  const paintView = () => view.replaceChildren(...commentNodes(c));
-  const edit = () => { view.hidden = true; field.hidden = false; drawArrows(); field.focus(); autosize(field); };
+    },
+    onkeydown: e => {
+      if (e.defaultPrevented) return;
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); document.execCommand("insertLineBreak"); }
+      if (e.key === "Escape") field.blur();
+    },
+    onpaste: e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); } });
+  field.append(...commentNodes(c));
+  mentionInput(field, mentionEl);
   const box = h("div", { class: "comment", hidden: !has() },
-    h("span", { class: "cicon" }, bubbleIcon()), h("div", { class: "cmain" }, view, field),
+    h("span", { class: "cicon" }, bubbleIcon()), field,
     h("button", { class: "cdel", "aria-label": "Delete comment", title: "Delete comment", onclick: () => act(() => { c.note = ""; delete c.noteRefs; }) }, "×"));
-  paintView();
   const add = h("button", { class: "from more cadd", hidden: has(), title: "Comment: what bothers you about this claim (@ mentions a paper)",
-    onclick: () => { add.hidden = true; box.hidden = false; edit(); } }, bubbleIcon(), "comment");
+    onclick: () => { add.hidden = true; box.hidden = false; drawArrows(); field.focus(); } }, bubbleIcon(), "comment");
   field.addEventListener("blur", () => {
-    field.hidden = true; view.hidden = false;
-    if (has()) paintView();
-    else { c.note = ""; delete c.noteRefs; box.hidden = true; add.hidden = false; }
-    drawArrows();
+    hideRef(true);
+    if (has()) return;
+    c.note = ""; delete c.noteRefs; field.replaceChildren(); box.hidden = true; add.hidden = false; drawArrows();
   });
   return { box, add };
 }
-// The comment's text with each "@mention" shown as the paper's name. Hover: the reference card (with links to the
-// paper). Click: rename the mention in place; Enter or leaving the field saves, Escape cancels, empty restores the title.
+// A mention tag: the paper's name, in the paper's group colour. Hover: the reference card, with links to the paper.
+function mentionEl(r) {
+  const el = h("span", { class: "mention", "data-src": r.src, "data-g": r.color || null, style: r.color ? `--g:var(--g-${r.color})` : null }, r.at);
+  el._ref = r;
+  const p = paperRef(r.src);
+  if (p) { el.addEventListener("mouseenter", () => showRef(el, r, p)); el.addEventListener("mouseleave", () => hideRef()); }
+  return el;
+}
+// Stored comment -> nodes for the editor: text, line breaks and mention tags.
 function commentNodes(c) {
   const text = c.note || "", refs = (c.noteRefs || []).filter(r => r.at).sort((a, b) => b.at.length - a.at.length);
-  if (!refs.length) return [text];
+  const out = [], lines = t => t.split("\n").flatMap((x, i) => i ? [h("br"), x] : [x]).filter(x => x !== "");
+  if (!refs.length) return lines(text);
   const re = new RegExp("@(" + refs.map(r => r.at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "g");
-  const out = []; let last = 0, m;
+  let last = 0, m;
   while ((m = re.exec(text))) {
-    out.push(text.slice(last, m.index));
-    const r = refs.find(x => x.at === m[1]), p = paperRef(r.src);
-    const el = h("span", { class: "mention", role: "button", tabindex: 0, title: "Click to rename", "data-g": r.color || null, style: r.color ? `--g:var(--g-${r.color})` : null,
-      onclick: () => renameMention(c, r, el), onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); renameMention(c, r, el); } } }, m[1]);
-    if (p) { el.addEventListener("mouseenter", () => showRef(el, r, p)); el.addEventListener("mouseleave", () => hideRef()); }
-    out.push(el); last = m.index + m[0].length;
+    out.push(...lines(text.slice(last, m.index)), mentionEl(refs.find(x => x.at === m[1])));
+    last = m.index + m[0].length;
   }
-  out.push(text.slice(last));
+  out.push(...lines(text.slice(last)));
   return out;
 }
-function renameMention(c, r, el) {
-  hideRef(true);
-  const title = (r.meta && r.meta.title) || "";
-  const inp = h("input", { class: "mention-in", value: r.at, placeholder: title || "Name", "aria-label": "Name shown for this paper" });
-  inp.style.width = Math.max(8, Math.min(60, r.at.length + 2)) + "ch";
-  let done = false;
-  const finish = save => {
-    if (done) return; done = true;
-    const v = inp.value.replace(/[@\n]/g, " ").trim() || title || r.at;
-    if (!save || v === r.at) { inp.replaceWith(el); return; }
-    act(() => {
-      const ref = (c.noteRefs || []).find(x => x.src === r.src && x.at === r.at); if (!ref) return;
-      c.note = c.note.split("@" + r.at).join("@" + v); ref.at = v;
-    });
+// Editor -> { note, refs }. A tag whose name was emptied is dropped.
+function readComment(field) {
+  let note = ""; const refs = [];
+  const walk = n => {
+    for (const k of n.childNodes) {
+      if (k.nodeType === 3) { note += k.data.replace(/ /g, " "); continue; }
+      if (k.nodeType !== 1) continue;
+      if (k.classList.contains("mention") && k._ref) {
+        const at = k.textContent.replace(/[\s ]+/g, " ").replace(/@/g, "").trim();
+        if (at) { note += "@" + at; const r = { ...k._ref, at }; delete r.note; refs.push(r); }
+        continue;
+      }
+      if (k.tagName === "BR") { note += "\n"; continue; }
+      if ((k.tagName === "DIV" || k.tagName === "P") && note && !note.endsWith("\n")) note += "\n";
+      walk(k);
+    }
   };
-  inp.addEventListener("input", () => { inp.style.width = Math.max(8, Math.min(60, inp.value.length + 2)) + "ch"; });
-  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } });
-  inp.addEventListener("blur", () => finish(true));
-  el.replaceWith(inp); inp.focus(); inp.select();
+  walk(field);
+  return { note: note.replace(/\s+$/, ""), refs };
 }
 
 // Optional fields of a claim (schema v1): where the paper supports it, what evidence would fix a gap.

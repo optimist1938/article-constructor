@@ -13,18 +13,23 @@ import { parsePaper, paperRef, citeWho, venueShort, normTitle } from "./parse.js
 import { autocomplete, workMeta, findByText, netMsg } from "./openalex.js";
 import { lookupPaper } from "./chips.js";
 
-// Papers already cited anywhere on the map.
+// Papers on the map: cited on a claim, or mentioned in a comment. `names` are all the names the paper was given
+// (a renamed chip, the name of a mention); each one finds the paper, so a paper can be called by any of them.
 function mapPapers() {
   const seen = new Map();
-  for (const x of allClaims(store.S)) for (const ev of x.evidence || []) {
-    if (!paperRef(ev.src)) continue;
-    const o = seen.get(ev.src) || { src: ev.src, meta: null, label: "", onMap: true };
+  const note = (ev, name) => {
+    if (!paperRef(ev.src)) return;
+    const o = seen.get(ev.src) || { src: ev.src, meta: null, label: "", names: [], onMap: true };
     if (ev.meta && !o.meta) o.meta = ev.meta;
-    if (ev.label && !o.label) o.label = ev.label;
     if (ev.color && !o.color) o.color = ev.color;
+    if (name && !o.names.includes(name) && name !== (o.meta && o.meta.title)) o.names.push(name);
     seen.set(ev.src, o);
+  };
+  for (const x of allClaims(store.S)) {
+    for (const ev of x.evidence || []) { note(ev, ev.label); if (ev.label && !seen.get(ev.src)?.label) seen.get(ev.src).label = ev.label; }
+    for (const r of x.noteRefs || []) note(r, r.at);
   }
-  for (const o of seen.values()) o.hay = normTitle((o.label || "") + " " + (o.meta ? o.meta.title + " " + (o.meta.authors || []).join(" ") + " " + venueShort(o.meta.venue) + " " + o.meta.year : o.src));
+  for (const o of seen.values()) o.hay = normTitle(o.names.join(" ") + " " + (o.meta ? o.meta.title + " " + (o.meta.authors || []).join(" ") + " " + venueShort(o.meta.venue) + " " + o.meta.year : o.src));
   return [...seen.values()];
 }
 const knownPaper = src => mapPapers().find(o => o.src === src && o.meta) || null;
@@ -41,9 +46,12 @@ function rankPapers(q) {
   const pp = parsePaper(q);
   if (pp) { const k = knownPaper(pp); return k ? [Object.assign({}, k, { strong: true })] : []; }
   const out = [];
-  for (const o of mapPapers()) {
+  for (let o of mapPapers()) {
     const words = " " + o.hay + " ";
     if (!toks.every(tk => words.includes(" " + tk))) continue;
+    // Found through one of its names: suggest the paper under that name.
+    const named = o.names.find(nm => normTitle(nm).startsWith(qn)) || o.names.find(nm => toks.every(tk => (" " + normTitle(nm) + " ").includes(" " + tk)));
+    if (named) o = { ...o, label: named };
     const title = normTitle(o.meta ? o.meta.title : ""), lab = normTitle(o.label);
     let sc = toks.length;
     if (title.startsWith(qn) || lab.startsWith(qn)) sc += 4;
@@ -148,37 +156,38 @@ function pickMention() {
   const o = sugg.items[sugg.k] || sugg.items[0], fn = sugg.onPick;
   closeSugg(); if (o && fn) fn(o);
 }
-// Wire "@" into a comment field. `onMention(ref, at)` gets an evidence-like item for the chosen paper and the label
-// that now follows the "@" in the text (the field's text is already updated and an input event sent).
-// `taken()` lists the labels already mentioned, so typing on after a finished mention does not search again.
-export function mentionInput(field, onMention, taken = () => []) {
+// Wire "@" into a comment editor (a contenteditable element). `makeTag(ref)` builds the tag element for a chosen
+// paper; it goes in place of "@query", followed by a space, and an input event is sent so the comment is saved.
+export function mentionInput(field, makeTag) {
   const atQuery = () => {
-    const before = field.value.slice(0, field.selectionStart);
-    const m = before.match(/(?:^|\s)@([^@\n]{0,60})$/);
-    if (!m || taken().some(at => m[1].startsWith(at) && m[1].length > at.length)) return null;
-    return { q: m[1], from: before.length - m[1].length - 1 };
+    const sl = getSelection(); if (!sl.rangeCount || !sl.isCollapsed) return null;
+    const n = sl.anchorNode;
+    if (!n || n.nodeType !== 3 || !field.contains(n) || n.parentElement.closest(".mention")) return null;
+    const m = n.data.slice(0, sl.anchorOffset).match(/(?:^|[\s ])@([^@\n]{0,60})$/);
+    return m ? { node: n, q: m[1].replace(/ /g, " "), from: sl.anchorOffset - m[1].length - 1, to: sl.anchorOffset } : null;
   };
   field.addEventListener("input", () => {
     const a = atQuery();
     if (!a) { if (sugg.input === field && sugg.onPick) closeSugg(); return; }
     sugg.onPick = o => {
-      const at = mentionLabel(o), end = field.selectionStart, ins = "@" + at + " ";
-      field.value = field.value.slice(0, a.from) + ins + field.value.slice(end).replace(/^ /, "");
-      field.selectionStart = field.selectionEnd = a.from + ins.length;
-      const ref = paperEv(o, ""); delete ref.note; ref.at = at;
-      onMention(ref);
+      const ref = paperEv(o, ""); delete ref.note; ref.at = mentionLabel(o);
+      const tag = makeTag(ref), space = document.createTextNode(" ");
+      const r = document.createRange(); r.setStart(a.node, a.from); r.setEnd(a.node, Math.min(a.to, a.node.length));
+      r.deleteContents(); r.insertNode(space); r.insertNode(tag);
+      const sl = getSelection(), c = document.createRange(); c.setStartAfter(space); c.collapse(true); sl.removeAllRanges(); sl.addRange(c);
+      field.focus();
       field.dispatchEvent(new Event("input", { bubbles: true }));
       if (!ref.meta) lookupPaper(ref.src);
-      field.focus();
     };
     showSugg(field, a.q);
   });
+  // Capture phase: the list's keys run before the editor's own (Enter would otherwise add a line break).
   field.addEventListener("keydown", e => {
     if (!(sugg.el && sugg.input === field && sugg.onPick)) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (sugg.items.length) { e.preventDefault(); moveSugg(e.key === "ArrowDown" ? 1 : -1); } return; }
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSugg(); return; }
+    if (e.key === "Escape") { e.preventDefault(); closeSugg(); return; }
     if ((e.key === "Enter" || e.key === "Tab") && sugg.items.length) { e.preventDefault(); pickMention(); }
-  });
+  }, true);
   field.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== field && sugg.input === field) closeSugg(); }, 120));
 }
 
