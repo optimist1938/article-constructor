@@ -6,6 +6,7 @@
 
 import { parsePaper } from "../js/refs/parse.js";
 import { migrate, validate, parseMap, SCHEMA_VERSION } from "../js/state/schema.js";
+import { syncLinks } from "../js/state/model.js";
 
 const FIXTURE = {
   schemaVersion: 1, mode: "plan", title: "Test map", thesis: "A thesis.",
@@ -191,6 +192,21 @@ const tests = {
     // Deleting the subsection takes its block and the arrow with it.
     D.querySelector(`.ritem[data-sid="${kid.id}"] .rdel`).click(); await frames();
     eq([S().sections[0].claims.some(c => c.link), S().sections[0].claims.find(c => c.id === "a").from], [false, []], "block and arrow are gone");
+  },
+  "subsection blocks stand in subsection order, not the order they were added": async () => {
+    // §1 has blocks for 1.1 (x) and 1.2 (y); a new subsection z is then put first, so it is 1.1 now.
+    const S = { sections: [
+      { id: "p", kind: "main", claims: [
+        { id: "a", row: 0, from: [], evidence: [] },
+        { id: "Lx", link: "x", row: 1, from: [], evidence: [] },
+        { id: "Ly", link: "y", row: 2, from: [], evidence: [] }] },
+      { id: "z", kind: "main", sub: true, claims: [] },
+      { id: "x", kind: "main", sub: true, claims: [] },
+      { id: "y", kind: "main", sub: true, claims: [] }] };
+    syncLinks(S);
+    const c = S.sections[0].claims;
+    eq(c.map(x => x.id), ["a", "Lz", "Lx", "Ly"], "blocks follow the subsection numbers");
+    eq(c.map(x => x.row), [0, 1, 2, 3], "the first block takes the first block's place");
   },
   "double-click a section's name in the list to rename it": async () => {
     await fresh();

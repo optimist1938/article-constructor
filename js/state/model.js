@@ -62,6 +62,10 @@ export function syncLinks(S) {
       const row = sec.claims.length ? Math.max(...sec.claims.map(c => Number.isFinite(c.row) ? c.row : 0)) + 1 : 0;
       sec.claims.push({ id: linkId(k), link: k.id, row, from: [], evidence: [], text: "", note: "" });
     }
+    // The blocks stand in subsection order (1.1 above 1.2): they keep the places they hold, handed out by number.
+    const slots = sec.claims.map((c, i) => c.link ? i : -1).filter(i => i >= 0);
+    const rows = slots.map(i => sec.claims[i].row), byId = new Map(slots.map(i => [sec.claims[i].id, sec.claims[i]]));
+    slots.forEach((i, j) => { const b = byId.get(linkId(kids[j])); b.row = rows[j]; sec.claims[i] = b; });
   }
   // A block that moved to another section keeps its id, so arrows to it stay; only arrows to vanished blocks go.
   for (const c of allClaims(S)) gone.delete(c.id);
