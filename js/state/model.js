@@ -56,6 +56,7 @@ export function evCopy(e) {
   if (e.label) o.label = e.label;
   if (e.color) o.color = e.color;
   if (e.line != null) o.line = e.line;
+  if (e.venue) o.venue = e.venue;
   if (e.meta) o.meta = JSON.parse(JSON.stringify(e.meta));
   return o;
 }

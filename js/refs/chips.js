@@ -50,14 +50,15 @@ function openPalette(anchor, ev) {
 addEventListener("keydown", e => { if (e.key === "Escape") closePalette(); });
 addEventListener("scroll", () => closePalette(), { passive: true });
 
-// The paper references of a claim, in lines: items with the same `line` that follow each other share a line;
+// The references of a claim, in lines: items with the same `line` that follow each other share a line;
 // an item without `line` has a line of its own. Drag a chip beside another to put them on one line.
+// Papers show as paper chips; anything else (your own idea, a report) as an idea chip, which lines up and drags the same way.
 export function citeBlock(c) {
-  const papers = c.evidence.map((ev, k) => ({ ev, k })).filter(x => paperRef(x.ev.src));
+  const papers = c.evidence.map((ev, k) => ({ ev, k }));
   if (!papers.length) return null;
   const lines = [];
   for (const x of papers) { const last = lines.at(-1); if (last && x.ev.line != null && last.line === x.ev.line) last.items.push(x); else lines.push({ line: x.ev.line, items: [x] }); }
-  return h("div", { class: "cites" }, ...lines.map(L => h("div", { class: "cite-line" }, ...L.items.map(x => citeChip(c, x.ev, x.k)))));
+  return h("div", { class: "cites" }, ...lines.map(L => h("div", { class: "cite-line" }, ...L.items.map(x => paperRef(x.ev.src) ? citeChip(c, x.ev, x.k) : ideaChip(c, x.ev, x.k)))));
 }
 
 export function citeChip(c, ev, k) {
@@ -159,19 +160,55 @@ function citeDrag(e, c, ev, chip) {
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
 }
-// Put a claim's paper references in the given lines (lists of evidence items). Free-text sources keep their order.
+// Put a claim's references in the given lines (lists of evidence items).
 // Items alone on their line get no `line`; items sharing one get its number.
 function placeLines(cl, lines) {
   lines = lines.filter(l => l.length);
-  const papers = new Set(lines.flat());
   lines.forEach((l, i) => l.forEach(x => { if (l.length > 1) x.line = i; else delete x.line; }));
-  cl.evidence = [...cl.evidence.filter(x => !papers.has(x) && !paperRef(x.src)), ...lines.flat()];
+  cl.evidence = lines.flat();
+}
+
+// An idea chip: a source that is not a paper (your own idea, a report, a talk). It looks like a paper chip, with a
+// badge you choose: click the badge to type a venue (ICML, NeurIPS, "workshop"…); with none it reads "idea".
+// It has no paper behind it, so no lookup and no card; hovering shows its full name.
+const VENUES = ["ICML", "NeurIPS", "ICLR", "CVPR", "ICCV", "ECCV", "AAAI", "IJCAI", "ACL", "EMNLP", "CoRL", "RSS", "ICRA", "IROS", "TPAMI", "JMLR", "arXiv", "Workshop", "Report", "Thesis"];
+function ideaChip(c, ev, k) {
+  const mark = h("span", { class: "cite-mark " + (ev.venue ? "venue" : "own"), title: "Choose where it appeared (click)" }, ev.venue || "idea");
+  const name = h("span", { class: "cite-name" }, h("span", { class: "cite-who" }, ev.label || ev.src));
+  const chip = h("span", { class: "cite idea" + (ev.label ? " renamed" : ""), "data-src": ev.src, "data-cid": c.id,
+      "data-g": ev.color || null, style: ev.color ? `--g:var(--g-${ev.color})` : null,
+      onpointerdown: e => citeDrag(e, c, ev, chip) }, mark, name,
+    ev.note && h("span", { class: "cite-note" }, ev.note),
+    h("button", { class: "cite-edit cite-color", "aria-label": "Group colour", title: "Colour: group this reference with others",
+      onclick: e => openPalette(e.currentTarget, ev) }, h("i", {})),
+    h("button", { class: "cite-edit", "aria-label": "Rename this source", title: "Rename (leave empty to show the text you typed)",
+      onclick: () => renameCite(c, ev, name) }, pencilIcon()),
+    h("button", { "aria-label": "Remove source", onclick: () => { hideTip(); act(() => c.evidence.splice(k, 1)); } }, "×"));
+  name.addEventListener("mouseenter", () => showTip(name, (ev.label || ev.src) + (ev.venue ? " · " + ev.venue : "")));
+  name.addEventListener("mouseleave", hideTip);
+  mark.addEventListener("click", e => { e.stopPropagation(); hideTip(); editVenue(c, ev, mark); });
+  return chip;
+}
+function editVenue(c, ev, mark) {
+  let list = document.getElementById("venue-list");
+  if (!list) { list = h("datalist", { id: "venue-list" }, ...VENUES.map(v => h("option", { value: v }))); document.body.append(list); }
+  const inp = h("input", { class: "cite-in venue-in", list: "venue-list", "aria-label": "Venue: conference, journal, workshop…", value: ev.venue || "", placeholder: "venue" });
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true;
+    const v = inp.value.trim().slice(0, 24);
+    if (!save || v === (ev.venue || "")) { inp.replaceWith(mark); return; }
+    act(() => { const cc = claimRef(store.S, c.id)?.c, e = cc && cc.evidence.find(x => x.src === ev.src); if (!e) return; if (v) e.venue = v; else delete e.venue; });
+  };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); finish(true); } if (e.key === "Escape") { e.preventDefault(); finish(false); } });
+  inp.addEventListener("blur", () => finish(true));
+  mark.replaceWith(inp); inp.focus(); inp.select();
 }
 
 // Inline rename: the chip's name turns into a text field. Enter or leaving the field saves; Escape cancels; empty restores the title.
 function renameCite(c, ev, link) {
   hideRef(true);
-  const title = ev.meta && ev.meta.title || "";
+  const title = ev.meta && ev.meta.title || (paperRef(ev.src) ? "" : ev.src);
   const inp = h("input", { class: "cite-in", "aria-label": "Name shown for this source", value: ev.label || title, placeholder: title || "Name" });
   let done = false;
   const finish = save => {

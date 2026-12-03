@@ -116,8 +116,13 @@ function paintSugg(input, q) {
     : rows.length ? (sugg.pending ? `Searching for more papers… · ↑↓ to choose · Enter to ${verb}` : `↑↓ to choose · Enter to ${verb}`)
     : sugg.pending ? "Searching papers…"
     : parsePaper(q) ? "Enter adds the link; its details are filled in from OpenAlex."
-    : netMsg() || "No paper matches. Enter looks the title up, or adds it as a text source.";
-  sugg.el.replaceChildren(...rows, h("div", { class: "sg-hint" }, hint));
+    : netMsg() || "No paper matches. Enter looks the title up, or adds it as your own idea.";
+  // Below the papers: add the text as your own idea instead (not for @mentions, and not for a link).
+  const idea = !sugg.onPick && q.length >= 2 && !parsePaper(q) && h("div", { class: "sg-item sg-idea", role: "option",
+      onclick: () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true })) },
+    h("div", { class: "sg-title" }, `＋ Add “${q}” as my own idea`),
+    h("div", { class: "sg-meta" }, "Shift+Enter · a chip like a paper's; click its badge to choose a venue"));
+  sugg.el.replaceChildren(...rows, idea || "", h("div", { class: "sg-hint" }, hint));
   const r = input.getBoundingClientRect(), W = Math.min(460, innerWidth - 24);
   sugg.el.style.width = W + "px";
   sugg.el.style.left = Math.max(12, Math.min(r.left, innerWidth - W - 12)) + "px";
@@ -206,6 +211,12 @@ export function sourceInput(c, refocus) {
       e.preventDefault();
       const raw = e.target.value.trim(), cut = raw.search(/\s[·|—-]\s/);
       const ev = cut > 0 ? { src: raw.slice(0, cut).trim(), note: raw.slice(cut + 3).trim() } : { src: raw, note: "" };
+      // Shift+Enter (or the last row of the list): add the text as your own idea, without looking for a paper.
+      if (e.shiftKey && !parsePaper(ev.src)) {
+        closeSugg(); const cc = claimRef(store.S, c.id)?.c; if (!cc) return;
+        if (cc.evidence.some(y => y.src === ev.src)) { toast("That source is already on this claim"); return; }
+        act(() => cc.evidence.push(ev)); refocus(c.id); return;
+      }
       const add = x => {
         closeSugg(); const cc = claimRef(store.S, c.id)?.c; if (!cc) return;
         if (cc.evidence.some(y => y.src === x.src)) { toast("That source is already on this claim"); return; }

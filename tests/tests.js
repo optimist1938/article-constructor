@@ -161,6 +161,22 @@ const tests = {
     await frames();
     eq(claim("b").evidence[1], { src: "Lab notes", note: "raw data" }, "a free-text source with a note");
   },
+  "add your own idea as a chip, with a venue": async () => {
+    await fresh();
+    const inp = D.getElementById("ev-b");
+    inp.focus(); inp.value = "Equivariant flows beat histograms";
+    inp.dispatchEvent(new W.Event("input", { bubbles: true })); await frames();
+    assert($(".sugg.on .sg-idea"), "the list offers to add it as my own idea");
+    inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true })); await frames();
+    eq(claim("b").evidence, [{ src: "Equivariant flows beat histograms", note: "" }], "added as it was typed, no paper looked up");
+    const chip = $('.claim[data-cid="b"] .cite.idea');
+    assert(chip && chip.querySelector(".cite-mark").textContent === "idea", "shown as a chip with an idea badge");
+    chip.querySelector(".cite-mark").click(); await frames();
+    const v = $('.claim[data-cid="b"] .venue-in'); v.value = "ICML";
+    v.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await frames();
+    eq(claim("b").evidence[0].venue, "ICML", "the venue is saved");
+    eq($('.claim[data-cid="b"] .cite.idea .cite-mark').textContent, "ICML", "and shown as the badge");
+  },
   "drag a reference to reorder it and onto another claim": async () => {
     await fresh();
     const chips = () => $$('.claim[data-cid="a"] .cites .cite');
