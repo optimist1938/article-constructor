@@ -220,6 +220,7 @@ button{cursor:pointer}
 .fmtbar button:hover{background:var(--wash)}
 .fmtbar button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 .fmtbar .sep{width:1px;height:20px;background:var(--rule);margin:0 3px}
+.fmtbar button[data-tc][aria-pressed="true"],.fmtbar button[data-hc][aria-pressed="true"]{background:var(--wash);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
 .fmtbar .tcol{font-weight:700;font-size:16px}
 .fmtbar .sw{width:16px;height:16px;border-radius:50%;border:1px solid color-mix(in srgb, var(--ink) 25%, transparent)}
 /* Paper citations: an arXiv source shows as "Author et al. 2025" and opens a reference card on hover. */

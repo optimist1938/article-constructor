@@ -96,10 +96,10 @@ const fmtBar = h("div", { class: "fmtbar", role: "toolbar", "aria-label": "Forma
     btn(h("s", {}, "S"), "Strikethrough", () => document.execCommand("strikeThrough"), { "data-cmd": "strikeThrough" }),
     sep(),
     ...Object.keys(TC).map(k => btn(h("span", { class: "tcol", style: `color:var(${k === "ink" ? "--ink" : "--t-" + k})` }, "A"),
-      k === "ink" ? "Default text colour" : k[0].toUpperCase() + k.slice(1) + " text", () => document.execCommand("foreColor", false, TC[k]))),
+      k === "ink" ? "Default text colour" : k[0].toUpperCase() + k.slice(1) + " text", () => document.execCommand("foreColor", false, TC[k]), { "data-tc": k })),
     sep(),
     ...Object.keys(HC).map(k => btn(h("span", { class: "sw", style: `background:var(--h-${k})` }),
-      k[0].toUpperCase() + k.slice(1) + " highlight", () => document.execCommand("backColor", false, HC[k]))),
+      k[0].toUpperCase() + k.slice(1) + " highlight", () => document.execCommand("backColor", false, HC[k]), { "data-hc": k })),
     sep(),
     btn("⌫", "Clear formatting", () => {
       document.execCommand("removeFormat");
@@ -115,12 +115,32 @@ const fmtBar = h("div", { class: "fmtbar", role: "toolbar", "aria-label": "Forma
     }));
   document.body.append(fmtBar);
 }
+// The text colour and highlight where the selection starts, by name; "" for the default ink colour and for no highlight.
+// Read from the field's own markup: stored classes (tc-*, hc-*) or what the browser just added (font color, inline style).
+function colorsAt(rg, field) {
+  let node = rg.startContainer;
+  if (node.nodeType === 3 && rg.startOffset === node.length) {
+    const w = document.createTreeWalker(field, NodeFilter.SHOW_TEXT); w.currentNode = node;
+    const next = w.nextNode(); if (next && rg.intersectsNode(next)) node = next;
+  } else if (node.nodeType === 1 && node.childNodes[rg.startOffset]) node = node.childNodes[rg.startOffset];
+  let tc = "", hc = "";
+  for (let el = node.nodeType === 1 ? node : node.parentElement; el && el !== field && field.contains(el); el = el.parentElement) {
+    for (const c of el.classList) { const m = /^(tc|hc)-([a-z]+)$/.exec(c); if (m && m[1] === "tc" && !tc) tc = m[2]; if (m && m[1] === "hc" && !hc) hc = m[2]; }
+    if (!tc) tc = colorName(el.getAttribute("color") || el.style.color, TC);
+    if (!hc) hc = colorName(el.style.backgroundColor, HC);
+  }
+  return { tc: tc === "ink" ? "" : tc, hc };
+}
 function placeBar() {
   const sl = getSelection();
   const field = sl.rangeCount && !sl.isCollapsed && sl.anchorNode && (sl.anchorNode.nodeType === 1 ? sl.anchorNode : sl.anchorNode.parentElement)?.closest(".rich");
   if (!field || !field.contains(sl.focusNode)) { fmtBar.hidden = true; return; }
   fmtBar.hidden = false;
   fmtBar.querySelectorAll("[data-cmd]").forEach(b => b.setAttribute("aria-pressed", String(document.queryCommandState(b.dataset.cmd))));
+  // Only a colour that was chosen shows as pressed: nothing for the default ink colour or no highlight.
+  const { tc, hc } = colorsAt(sl.getRangeAt(0), field);
+  fmtBar.querySelectorAll("[data-tc]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.tc === tc)));
+  fmtBar.querySelectorAll("[data-hc]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.hc === hc)));
   const r = sl.getRangeAt(0).getBoundingClientRect(), bw = fmtBar.offsetWidth, bh = fmtBar.offsetHeight;
   const touch = matchMedia("(pointer: coarse)").matches;   // phones show their own menu above the selection
   let top = touch ? r.bottom + 10 : r.top - bh - 8;

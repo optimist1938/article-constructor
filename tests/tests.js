@@ -209,6 +209,20 @@ const tests = {
     field.querySelector(".mention").firstChild.data = ""; field.dispatchEvent(new W.Event("input", { bubbles: true }));
     assert(!claim("b").noteRefs, "an emptied mention is dropped");
   },
+  "the format bar shows the chosen colour": async () => {
+    await fresh();
+    const field = D.getElementById("ct-b");
+    const pick = () => { const r = D.createRange(); r.selectNodeContents(field); const sl = W.getSelection(); sl.empty(); sl.addRange(r); D.dispatchEvent(new W.Event("selectionchange")); };
+    field.focus(); pick(); await frames();
+    const pressed = () => $$(".fmtbar [data-tc][aria-pressed=true], .fmtbar [data-hc][aria-pressed=true]").map(b => b.dataset.tc || b.dataset.hc);
+    eq(pressed(), [], "no colour chosen: nothing is marked, not even the default");
+    $('.fmtbar [data-hc="yellow"]').click(); await frames();
+    eq(pressed(), ["yellow"], "after choosing yellow, yellow is marked");
+    $('.fmtbar [data-tc="red"]').click(); await frames();
+    eq(pressed().sort(), ["red", "yellow"], "text colour and highlight both");
+    field.blur(); field.innerHTML = '<span class="hc-green">Claim B</span>'; field.focus(); pick(); await frames();
+    eq(pressed(), ["green"], "a stored highlight is marked too");
+  },
   "colour a paper as a group": async () => {
     await fresh();
     $('.claim[data-cid="a"] .cite[data-src="arXiv:1409.0473"] .cite-color').click(); await frames();
