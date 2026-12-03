@@ -31,7 +31,7 @@ button{cursor:pointer}
 .top{display:grid;grid-template-columns:minmax(0,1fr);gap:16px 28px;align-items:start}
 .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
 .ptitle{width:100%;border:0;background:transparent;font-family:var(--display);font-weight:800;font-size:clamp(26px,3.4vw,44px);
-  line-height:1.05;letter-spacing:-.02em;padding:2px 0;font-variation-settings:"opsz" 96;resize:none;field-sizing:content;min-height:1.2em;text-wrap:balance;display:block}
+  line-height:1.05;letter-spacing:-.02em;padding:2px 0;font-variation-settings:"opsz" 96;resize:none;overflow:hidden;field-sizing:content;min-height:1.2em;text-wrap:balance;display:block}
 .ptitle:hover,.thesis:hover{background:var(--wash)}
 .thesis{display:block;width:100%;border:0;background:transparent;resize:none;font-size:17px;line-height:1.5;color:var(--ink-2);
   padding:4px 0;max-width:78ch;field-sizing:content;min-height:3em}
@@ -296,7 +296,7 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 .details{display:grid;gap:4px;border-top:1px dashed var(--rule);padding-top:6px;margin-top:2px}
 .drow{display:grid;gap:0;font-size:12.5px}
 .drow>span{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
-.dfield{width:100%;border:0;border-bottom:1px solid transparent;background:transparent;font-size:13px;color:var(--ink-2);padding:1px 0;resize:none;field-sizing:content;min-height:1.4em}
+.dfield{overflow:hidden;width:100%;border:0;border-bottom:1px solid transparent;background:transparent;font-size:13px;color:var(--ink-2);padding:1px 0;resize:none;field-sizing:content;min-height:1.4em}
 .dfield:hover,.dfield:focus{border-bottom-color:var(--rule);outline:none}
 .where{border:1px solid var(--rule);background:none;border-radius:4px;padding:0 6px;font-family:var(--mono);font-size:11px;color:var(--ink-2)}
 .where:hover{border-color:var(--ink-3)}
