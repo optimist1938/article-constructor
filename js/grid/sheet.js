@@ -2,7 +2,7 @@
 
 import { h, toast, bubbleIcon } from "../ui/dom.js";
 import { store, act, changed, undo, snapshot, endTyping } from "../state/store.js";
-import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf, parentOf, own, counts, claimNo, worstStatus } from "../state/model.js";
+import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf, parentOf, own, counts, claimNo, worstStatus, secName } from "../state/model.js";
 import { richField, richOf, plainField } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
 import { mathField } from "../ui/math.js";
@@ -26,6 +26,12 @@ export function paintMain(focusClaim) {
   const purpose = richField({ id: "purpose-" + sec.id, cls: "purpose", html: richOf(sec, "purposeHtml", "purpose"), label: "Point of this section",
     placeholder: "Point of this section: what the reader should believe after it", snapKey: "sp" + sec.id,
     onchange: (html, txt) => { sec.purposeHtml = html; sec.purpose = txt; changed(); } });
+
+  // A comment on the structure: should this be a section of its own, merged, moved? Same bubble as a claim's comment.
+  const structure = commentBox(sec, { id: "scm-" + sec.id, label: "Comment on the structure",
+    placeholder: "Question the structure: should this be its own section, merged, moved? @ mentions a section or a paper",
+    title: "Comment on the structure: should this be a section of its own, merged, moved? (@ mentions a section or a paper)",
+    after: () => { paintRail(); paintQueue(); }, sections: "first" });
 
   const kindSel = h("select", { id: "kind-" + sec.id, "aria-label": "Section kind", onchange: e => act(() => { sec.kind = e.target.value; }) },
     ...Object.entries(KINDS).map(([k, v]) => h("option", { value: k, selected: k === sec.kind }, v)));
@@ -54,7 +60,7 @@ export function paintMain(focusClaim) {
         h("button", { class: "ibtn", onclick: () => move(1), "aria-label": "Move section down" }, "↓"),
         h("button", { class: "ibtn", title: "Add a subsection", onclick: () => addSubsection(parentOf(S, sec) || sec) }, "+ Subsection"),
         h("button", { class: "ibtn danger", onclick: () => deleteSection(sec) }, "Delete"))),
-    h("div", { class: "purposebox" }, h("label", { onclick: () => purpose.focus() }, "Point"), purpose),
+    h("div", { class: "purposebox" }, h("label", { onclick: () => purpose.focus() }, "Point"), purpose, structure.add, structure.box),
     linkbar, claims, hint,
     h("button", { class: "add", id: "add-claim", onclick: () => {
       const id = uid("c");
@@ -73,7 +79,8 @@ function claimCard(sec, c, i) {
   // Premises in other sections show as "← §2.3" links.
   const external = c.from.map(id => claimRef(S, id)).filter(r => r && r.sec !== sec);
   const open = openDetails.has(c.id);
-  const comment = commentBox(c);
+  const comment = commentBox(c, { id: "cm-" + c.id, label: "Comment on this claim", placeholder: "What bothers you about this claim? @ mentions a paper or a section",
+    title: "Comment: what bothers you about this claim (@ mentions a paper or a section)", after: () => { paintQueue(); drawArrows(); } });
   const openIt = focusKey => { openDetails.add(c.id); paintMain(); requestAnimationFrame(() => document.getElementById(focusKey + "-" + c.id)?.focus()); };
   return h("article", { class: "claim", "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
@@ -139,23 +146,24 @@ function linkCard(sec, c) {
         h("button", { class: "ibtn go", title: "Open this subsection", onclick: go }, "Open →"))));
 }
 
-// A comment on a claim, of any status: what bothers you about it (stored as the claim's `note`).
-// A non-empty comment always shows as a bubble under the card. "comment" in the meta row opens an empty one;
-// leaving it empty closes it again (shown or hidden only, never a repaint, which would swallow the click that caused it).
-// The comment is edited in place, mentions included: typing "@" picks a paper (see mentionInput) and puts in a tag
-// with its name. The name is edited right inside the tag; every name given to a paper becomes a name you can call
-// it by in later mentions. Stored as text with "@<name>" plus `noteRefs`, one { src, at, meta?, label?, color? } per
-// mention, `at` being the name.
-function commentBox(c) {
-  const has = () => !!(c.note || "").trim();
-  const field = h("div", { id: "cm-" + c.id, class: "cfield", contenteditable: "true", role: "textbox", "aria-multiline": "true",
-    "aria-label": "Comment on this claim", "data-ph": "What bothers you about this claim? @ mentions a paper",
+// A comment, on a claim (what bothers you about it) or on a section (a question about the structure): stored as the
+// claim's or section's `note`. A non-empty comment always shows as a bubble. "comment" opens an empty one; leaving it
+// empty closes it again (shown or hidden only, never a repaint, which would swallow the click that caused it).
+// The comment is edited in place, mentions included: typing "@" picks a paper or a section (see mentionInput) and puts
+// in a tag with its name. A paper's name is edited right inside the tag; every name given to a paper becomes a name you
+// can call it by in later mentions. Stored as text with "@<name>" plus `noteRefs`, one { src, at, meta?, label?, color? }
+// per mention, `at` being the name; a section is { src: "sec:<id>", at }.
+// `o` is the claim or section; `after` repaints what lists the comment.
+function commentBox(o, { id, label, placeholder, title, after, sections = true }) {
+  const has = () => !!(o.note || "").trim();
+  const field = h("div", { id, class: "cfield", contenteditable: "true", role: "textbox", "aria-multiline": "true",
+    "aria-label": label, "data-ph": placeholder,
     onfocus: () => endTyping(),
     oninput: () => {
-      snapshot("cm" + c.id);
+      snapshot(id);
       const r = readComment(field);
-      c.note = r.note; if (r.refs.length) c.noteRefs = r.refs; else delete c.noteRefs;
-      changed(); paintQueue(); drawArrows();
+      o.note = r.note; if (r.refs.length) o.noteRefs = r.refs; else delete o.noteRefs;
+      changed(); after();
     },
     onkeydown: e => {
       if (e.defaultPrevented) return;
@@ -163,23 +171,33 @@ function commentBox(c) {
       if (e.key === "Escape") field.blur();
     },
     onpaste: e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); } });
-  field.append(...commentNodes(c));
-  mentionInput(field, mentionEl);
+  field.append(...commentNodes(o));
+  mentionInput(field, mentionEl, { sections });
   mathField(field);
   const box = h("div", { class: "comment", hidden: !has() },
     h("span", { class: "cicon" }, bubbleIcon()), field,
-    h("button", { class: "cdel", "aria-label": "Delete comment", title: "Delete comment", onclick: () => act(() => { c.note = ""; delete c.noteRefs; }) }, "×"));
-  const add = h("button", { class: "from more cadd", hidden: has(), title: "Comment: what bothers you about this claim (@ mentions a paper)",
+    h("button", { class: "cdel", "aria-label": "Delete comment", title: "Delete comment", onclick: () => act(() => { o.note = ""; delete o.noteRefs; }) }, "×"));
+  const add = h("button", { class: "from more cadd", hidden: has(), title,
     onclick: () => { add.hidden = true; box.hidden = false; drawArrows(); field.focus(); } }, bubbleIcon(), "comment");
   field.addEventListener("blur", () => {
     hideRef(true);
     if (has()) return;
-    c.note = ""; delete c.noteRefs; field.replaceChildren(); box.hidden = true; add.hidden = false; drawArrows();
+    o.note = ""; delete o.noteRefs; field.replaceChildren(); box.hidden = true; add.hidden = false; drawArrows();
   });
   return { box, add };
 }
 // A mention tag: the paper's name, in its group colour if it has one. Hover: the paper's full name.
+// A section's tag shows the section's current number and title, cannot be renamed, and opens the section on a click.
 function mentionEl(r) {
+  const sid = /^sec:(.+)$/.exec(r.src)?.[1];
+  if (sid) {
+    const sec = secById(store.S, sid);
+    const el = h("span", { class: "mention secref" + (sec ? "" : " gone"), "data-src": r.src, contenteditable: "false",
+      title: sec ? "Open " + secName(store.S, sec) : "This section was deleted",
+      onclick: e => { if (!secById(store.S, sid)) return; e.preventDefault(); store.gapScope = "sec"; select(sid); } }, sec ? secName(store.S, sec) : r.at);
+    el._ref = r;
+    return el;
+  }
   const el = h("span", { class: "mention", "data-src": r.src, "data-g": r.color || null, style: r.color ? `--g:var(--g-${r.color})` : null }, r.at);
   el._ref = r;
   const p = paperRef(r.src);

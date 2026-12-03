@@ -104,7 +104,14 @@ button{cursor:pointer}
 .ibtn{border:1px solid var(--rule);background:var(--sheet);border-radius:5px;padding:3px 8px;font-size:12.5px;line-height:1.4}
 .ibtn:hover{border-color:var(--ink-3)}
 .ibtn.danger{color:var(--missing)}
-.purposebox{border-left:3px solid var(--accent);padding:2px 0 2px 14px}
+.purposebox{border-left:3px solid var(--accent);padding:2px 0 2px 14px;position:relative}
+/* a comment on the structure: the same "comment" link as on a card, top right of the Point, shown on hover */
+.purposebox>.cadd{position:absolute;right:0;top:0}
+.purposebox:hover>.from.more,.purposebox:focus-within>.from.more{opacity:1}
+.purposebox>.comment{margin-top:6px}
+.rname.noted{text-decoration:underline dotted var(--accent);text-decoration-thickness:1.5px;text-underline-offset:3px}
+.mention.secref{cursor:pointer}
+.mention.secref.gone{text-decoration:line-through;cursor:default}
 .purposebox label{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
 .purpose{display:block;width:100%;border:0;background:transparent;resize:none;font-size:16px;font-style:italic;color:var(--ink);padding:2px 0;field-sizing:content;min-height:1.6em}
 .confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--wash);border-radius:8px;padding:10px 12px;font-size:13.5px}

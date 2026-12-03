@@ -189,7 +189,7 @@ export function paintRail() {
     ...S.sections.filter(x => x.kind === kind).map(sec =>
       h("button", { class: "ritem" + (parentOf(S, sec) ? " sub" : ""), "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Double-click to rename · drag to move",
           onclick: e => { if (secondTap(sec, e)) return renameInRail(sec); store.gapScope = "sec"; select(sec.id, null, false); scrollSoon(); }, onpointerdown: e => railDrag(e, sec) },
-        h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" }, sec.title || "Untitled"), mini(sec.claims),
+        h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" + ((sec.note || "").trim() ? " noted" : ""), title: (sec.note || "").trim() ? "Structure comment: " + sec.note : null }, sec.title || "Untitled"), mini(sec.claims),
         parentOf(S, sec) ? h("span", {}) : h("span", { class: "radd", role: "button", "aria-label": "Add a subsection", title: "Add a subsection",
           onclick: e => { e.stopPropagation(); addSubsection(sec); } }, "+"),
         h("span", { class: "rdel", role: "button", "aria-label": "Delete this section", title: "Delete this section",
@@ -215,9 +215,13 @@ export function paintQueue() {
   const sw = h("div", { class: "qscope", role: "group", "aria-label": "Show gaps of" },
     h("button", { "aria-pressed": String(!all), onclick: () => { store.gapScope = "sec"; paintScope(); } }, "This section"),
     h("button", { "aria-pressed": String(all), onclick: () => { store.gapScope = "all"; paintScope(); } }, `All · ${tot.missing + tot.shaky + tot.question}`));
-  // Comments on claims of any status, after the gaps.
+  // Comments after the gaps: first those on the structure (a section's comment), then those on claims of any status.
+  const onStructure = secs.filter(sec => (sec.note || "").trim());
   const commented = secs.flatMap(sec => own(sec.claims).map((c, i) => ({ sec, c, n: i + 1 })).filter(x => (x.c.note || "").trim()));
-  const comments = commented.length ? [h("div", { class: "qgrp cmts" }, `Comments · ${commented.length}`),
+  const comments = commented.length + onStructure.length ? [h("div", { class: "qgrp cmts" }, `Comments · ${commented.length + onStructure.length}`),
+    ...onStructure.map(sec => h("button", { class: "qitem", onclick: () => { store.gapScope = "sec"; select(sec.id); } },
+      h("span", { class: "rlab" }, labelOf(S, sec)),
+      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + sec.note), "Structure · " + (sec.title || "Untitled")))),
     ...commented.map(({ sec, c, n }) => h("button", { class: "qitem", onclick: () => select(sec.id, c.id) },
       h("span", { class: "rlab" }, all ? labelOf(S, sec) : n),
       h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + c.note), c.text || "(empty claim)")))] : [];

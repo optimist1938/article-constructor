@@ -8,7 +8,7 @@
 
 import { h, toast } from "../ui/dom.js";
 import { store, act } from "../state/store.js";
-import { allClaims, claimRef } from "../state/model.js";
+import { allClaims, claimRef, secName } from "../state/model.js";
 import { parsePaper, paperRef, citeWho, venueShort, normTitle } from "./parse.js";
 import { autocomplete, workMeta, findByText, netMsg } from "./openalex.js";
 import { lookupPaper } from "./chips.js";
@@ -28,6 +28,7 @@ function mapPapers() {
     for (const ev of x.evidence || []) { note(ev, ev.label); if (ev.label && !seen.get(ev.src)?.label) seen.get(ev.src).label = ev.label; }
     for (const r of x.noteRefs || []) note(r, r.at);
   }
+  for (const sec of store.S.sections) for (const r of sec.noteRefs || []) note(r, r.at);
   for (const o of seen.values()) o.hay = normTitle(o.names.join(" ") + " " + (o.meta ? o.meta.title + " " + (o.meta.authors || []).join(" ") + " " + venueShort(o.meta.venue) + " " + o.meta.year : o.src));
   return [...seen.values()];
 }
@@ -62,13 +63,25 @@ function rankPapers(q) {
 
 // ---------- the suggestion list ----------
 // `onPick` is set while the list serves an @mention: choosing a row calls it instead of pressing Enter in the field.
-const sugg = { el: null, input: null, items: [], k: -1, pending: false, seq: 0, timer: 0, onPick: null };
+const sugg = { el: null, input: null, items: [], k: -1, pending: false, seq: 0, timer: 0, onPick: null, sections: false };
+// Sections for "@" in a comment: a bare "@" lists them all (they come first); typed letters find a section by its
+// number ("3", "§3", "1.2", "A") or by words of its title.
+function rankSections(q) {
+  const S = store.S, qn = normTitle(q.replace(/^§/, "")), num = q.replace(/^§/, "").trim().toLowerCase();
+  const all = S.sections.map(sec => ({ sec: sec.id, src: "sec:" + sec.id, name: secName(S, sec), lab: secName(S, sec).split(" ")[0].replace(/^§/, "").toLowerCase(), t: normTitle(sec.title) }));
+  if (!q.trim()) return all;
+  return all.filter(o => (num && o.lab === num) || (qn && qn.split(" ").every(tk => (" " + o.t).includes(" " + tk))))
+    .sort((a, b) => (b.lab === num) - (a.lab === num)).slice(0, 4);
+}
 function showSugg(input, query) {
   const q = query != null ? query.trim() : input.value.trim().replace(/\s[·|—-]\s.*$/, "");
   sugg.input = input;
   if (q.length < 2 && !sugg.onPick) return closeSugg();
   // A bare "@" lists the papers already on the map.
   sugg.items = q.length < 2 ? mapPapers().slice(0, 8) : rankPapers(q); sugg.k = -1;
+  // In a comment on the structure sections come first; in a claim's comment, after the papers and only once typed.
+  if (sugg.onPick && sugg.sections === "first") sugg.items = [...rankSections(q), ...sugg.items].slice(0, q.trim() ? 8 : 12);
+  else if (sugg.onPick && sugg.sections && q.trim()) sugg.items = [...sugg.items.slice(0, 6), ...rankSections(q).slice(0, 2)];
   if (q.length < 2) { clearTimeout(sugg.timer); sugg.pending = false; paintSugg(input, q); return; }
   clearTimeout(sugg.timer);
   sugg.pending = q.length >= 3 && !parsePaper(q) && !netMsg().startsWith("OpenAlex cannot");
@@ -102,6 +115,9 @@ function paintSugg(input, q) {
   }
   input.setAttribute("aria-expanded", "true"); input.setAttribute("aria-controls", "sugg-list");
   const rows = sugg.items.map((o, i) => {
+    if (o.sec) return h("div", { class: "sg-item", role: "option", id: "sg-" + i, "aria-selected": String(i === sugg.k),
+        onclick: () => { sugg.k = i; pickMention(); }, onmousemove: () => setSugg(i) },
+      h("div", { class: "sg-title" }, o.name), h("div", { class: "sg-meta" }, "Section"));
     const m = o.meta || {}, who = m.authors && m.authors.length ? citeWho({ authors: m.authors }) : "";
     // No badge until the full record says where the paper appeared; "arXiv" only for a preprint known to have no venue.
     const vs = venueShort(m.venue) || (!o.partial && String(o.src).startsWith("arXiv:") ? "arXiv" : "");
@@ -160,7 +176,9 @@ function pickMention() {
 }
 // Wire "@" into a comment editor (a contenteditable element). `makeTag(ref)` builds the tag element for a chosen
 // paper; it goes in place of "@query", followed by a space, and an input event is sent so the comment is saved.
-export function mentionInput(field, makeTag) {
+// With `sections` (true, or "first" to list them before the papers), "@" also mentions a section:
+// { src: "sec:<id>", at: "§3 Method" }.
+export function mentionInput(field, makeTag, { sections = false } = {}) {
   const atQuery = () => {
     const sl = getSelection(); if (!sl.rangeCount || !sl.isCollapsed) return null;
     const n = sl.anchorNode;
@@ -171,15 +189,16 @@ export function mentionInput(field, makeTag) {
   field.addEventListener("input", () => {
     const a = atQuery();
     if (!a) { if (sugg.input === field && sugg.onPick) closeSugg(); return; }
+    sugg.sections = sections;
     sugg.onPick = o => {
-      const ref = paperEv(o, ""); delete ref.note; ref.at = mentionLabel(o);
+      const ref = o.sec ? { src: o.src, at: o.name } : paperEv(o, ""); delete ref.note; if (!o.sec) ref.at = mentionLabel(o);
       const tag = makeTag(ref), space = document.createTextNode(" ");
       const r = document.createRange(); r.setStart(a.node, a.from); r.setEnd(a.node, Math.min(a.to, a.node.length));
       r.deleteContents(); r.insertNode(space); r.insertNode(tag);
       const sl = getSelection(), c = document.createRange(); c.setStartAfter(space); c.collapse(true); sl.removeAllRanges(); sl.addRange(c);
       field.focus();
       field.dispatchEvent(new Event("input", { bubbles: true }));
-      if (!ref.meta) lookupPaper(ref.src);
+      if (!o.sec && !ref.meta) lookupPaper(ref.src);
     };
     showSugg(field, a.q);
   });
@@ -197,6 +216,7 @@ export function mentionInput(field, makeTag) {
   // a tag that is not being edited goes outside it.
   let editing = null;
   const edit = t => {
+    if (t && !t.isContentEditable) t = null;   // a section tag has no name of its own to edit
     if (editing === t) return;
     if (editing) { editing.classList.remove("editing"); editing.removeAttribute("title"); }
     editing = t;
@@ -226,7 +246,7 @@ export function mentionInput(field, makeTag) {
   }, true);
   field.addEventListener("click", e => {
     const t = e.target.closest && e.target.closest(".mention");
-    if (t && field.contains(t)) edit(t); else check();
+    if (t && field.contains(t) && t.isContentEditable) edit(t); else check();
   });
   field.addEventListener("keyup", check);
   field.addEventListener("blur", () => edit(null));

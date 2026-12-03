@@ -24,7 +24,7 @@ export async function lookupPaper(src) {
     return;
   }
   lookState.delete(src);
-  quietAct(() => { for (const x of allClaims(store.S)) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src && !ev.meta) ev.meta = JSON.parse(JSON.stringify(meta)); });
+  quietAct(() => { for (const x of [...allClaims(store.S), ...store.S.sections]) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src && !ev.meta) ev.meta = JSON.parse(JSON.stringify(meta)); });
 }
 
 // Group colours for reference chips. A colour belongs to the one chip it was given on: the same paper cited on another

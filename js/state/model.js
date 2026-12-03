@@ -33,6 +33,9 @@ export function parentOf(S, sec) {
 }
 export const kidsOf = (S, sec) => S.sections.filter(x => x.sub && parentOf(S, x) === sec);
 
+// A section as a mention names it: "§3 Method" in the main text, "A Proofs" in the appendix.
+export const secName = (S, sec) => (sec.kind === "main" ? "§" : "") + labelOf(S, sec) + " " + (sec.title || "Untitled");
+
 // Section label: main text 1, 2, 3…; appendix A, B, C…; parking lot P. Subsections: 3.1, 3.2…; A.1…; P.1…
 export function labelOf(S, sec) {
   const p = parentOf(S, sec);

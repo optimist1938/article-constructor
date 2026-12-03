@@ -342,6 +342,26 @@ const tests = {
     assert(/>Paper Two B<\/span>\?/.test(claim("b").html), "stored with the new name: " + claim("b").html);
     eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
   },
+  "comment on the structure, with @ links to sections": async () => {
+    await fresh();
+    $('.ritem[data-sid="s1"]').click(); await frames();
+    $(".purposebox .cadd").click(); await frames();
+    const field = D.getElementById("scm-s1");
+    assert(field && D.activeElement === field, "the structure comment opens under the Point");
+    typeIn(field, "Merge into @");
+    eq($$(".sugg.on .sg-item").slice(0, 2).map(x => x.querySelector(".sg-title").textContent), ["§1 First", "A Second"], "a bare @ lists the sections first");
+    typeIn(field, "Merge into @Sec");
+    field.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await frames();
+    const sec = S().sections[0];
+    eq([sec.note, sec.noteRefs], ["Merge into @A Second", [{ src: "sec:s2", at: "A Second" }]], "stored on the section");
+    eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
+    field.blur(); await frames();
+    assert($('.ritem[data-sid="s1"] .rname.noted'), "the section's name is underlined in the list");
+    assert($$(".queue .qcomment").some(x => x.textContent.includes("Merge into")), "the Gaps list shows it under Comments");
+    D.querySelector("#scm-s1 .mention.secref").click(); await frames();
+    eq(D.querySelector(".stitle").value, "Second", "clicking the section's tag opens it");
+  },
   "mention a paper with @, rename it in place, call it by that name later": async () => {
     await fresh();
     $('.claim[data-cid="b"] .cadd').click(); await frames();

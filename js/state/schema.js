@@ -57,6 +57,8 @@ export function validate(S) {
     else if (ids.has(sec.id)) err.push(`${w}: id "${sec.id}" is used twice`); else ids.add(sec.id);
     if (!KINDS[sec.kind]) err.push(`${w}: kind should be one of ${Object.keys(KINDS).join(", ")}`);
     str(sec.title, `${w} title`);
+    if (sec.note != null) str(sec.note, `${w} note`);
+    if (sec.noteRefs != null && !(Array.isArray(sec.noteRefs) && sec.noteRefs.every(r => r && typeof r.src === "string" && typeof r.at === "string"))) err.push(`${w}: noteRefs should be a list of { src, at }`);
     if (!Array.isArray(sec.claims)) { err.push(`${w}: claims should be a list`); return; }
     sec.claims.forEach((c, j) => {
       const cw = `${w}, claim ${j + 1}`;
