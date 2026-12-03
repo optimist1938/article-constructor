@@ -298,6 +298,20 @@ const tests = {
     const html = claim("b").html;
     assert(/<span class="mention" data-src="arXiv:1412\.6980" data-title="Paper Two">Paper Two<\/span>/.test(html), "the claim keeps the mention: " + html);
     assert(!claim("b").text.includes("@"), "the plain text shows the paper's name");
+    // Typing with the cursor at the end of the tag's name, or just after the tag, goes after the tag.
+    const type = (node, off, data) => {
+      const r = D.createRange(); r.setStart(node, off); r.collapse(true); const sl = W.getSelection(); sl.removeAllRanges(); sl.addRange(r);
+      const e = new W.InputEvent("beforeinput", { inputType: "insertText", data, bubbles: true, cancelable: true });
+      field.dispatchEvent(e); return e.defaultPrevented;
+    };
+    let tag = field.querySelector(".mention");
+    assert(type(tag.firstChild, tag.firstChild.length, " is good"), "typing at the end of the name is taken over");
+    tag = field.querySelector(".mention");
+    eq(tag.textContent, "Paper Two", "the tag keeps only the name");
+    assert(/Paper Two<\/span> is good/.test(claim("b").html), "the text went after the tag: " + claim("b").html);
+    const at = [...field.childNodes].indexOf(tag) + 1;
+    assert(type(field, at, "!"), "typing just after the tag is taken over");
+    eq(field.querySelector(".mention").textContent, "Paper Two", "still only the name");
     eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
   },
   "mention a paper with @, rename it in place, call it by that name later": async () => {

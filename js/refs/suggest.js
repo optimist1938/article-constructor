@@ -183,6 +183,12 @@ export function mentionInput(field, makeTag) {
     };
     showSugg(field, a.q);
   });
+  // Typing at the very end (or start) of a tag goes after (or before) it: the tag holds only the paper's name.
+  // The name can still be edited by typing inside it.
+  field.addEventListener("beforeinput", e => {
+    if (e.defaultPrevented || e.inputType !== "insertText" || !e.data) return;
+    if (leaveMention(field, e.data)) e.preventDefault();
+  });
   // Capture phase: the list's keys run before the editor's own (Enter would otherwise add a line break).
   field.addEventListener("keydown", e => {
     if (!(sugg.el && sugg.input === field && sugg.onPick)) return;
@@ -191,6 +197,38 @@ export function mentionInput(field, makeTag) {
     if ((e.key === "Enter" || e.key === "Tab") && sugg.items.length) { e.preventDefault(); pickMention(); }
   }, true);
   field.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== field && sugg.input === field) closeSugg(); }, 120));
+}
+
+// If the cursor is at an edge of a mention tag in `field`, put `text` just outside the tag and return true.
+function leaveMention(field, text) {
+  const sl = getSelection();
+  if (!sl.rangeCount || !sl.isCollapsed) return false;
+  let n = sl.anchorNode, off = sl.anchorOffset;
+  if (!n || !field.contains(n)) return false;
+  const isTag = x => x && x.nodeType === 1 && x.classList.contains("mention");
+  // Right after a tag (between nodes, or at the start of the text that follows it): the browser would add the
+  // text to the end of the tag, so it is put in here instead.
+  if (n.nodeType === 1 && off > 0 && isTag(n.childNodes[off - 1])) { n = n.childNodes[off - 1]; off = n.childNodes.length; }
+  else if (n.nodeType === 3 && off === 0 && isTag(n.previousSibling) && !n.parentElement.closest(".mention")) { n = n.previousSibling; off = n.childNodes.length; }
+  const tag = (n.nodeType === 1 ? n : n.parentElement).closest(".mention");
+  if (!tag || !field.contains(tag)) return false;
+  const before = document.createRange(); before.selectNodeContents(tag); before.setEnd(n, off);
+  const atStart = before.toString() === "", atEnd = before.toString() === tag.textContent;
+  if (!atStart && !atEnd) return false;
+  // Spaces as no-break spaces, so a space typed at the end of a line is drawn and the cursor stays after it.
+  const t = text.replace(/ /g, "\u00a0");
+  let node;
+  if (atEnd) {
+    node = tag.nextSibling;
+    if (node && node.nodeType === 3) node.insertData(0, t); else { node = document.createTextNode(t); tag.after(node); }
+    sl.collapse(node, t.length);
+  } else {
+    node = tag.previousSibling;
+    if (node && node.nodeType === 3) node.appendData(t); else { node = document.createTextNode(t); tag.before(node); }
+    sl.collapse(node, node.length);
+  }
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
 }
 
 // The "+" field of claim `c`. `refocus(cid)` puts the cursor back into the field after the card re-renders.
