@@ -67,6 +67,7 @@ button{cursor:pointer}
 .ritem.dragging{opacity:.45}
 .ritem.sub .rlab{padding-left:12px}
 .ritem.sub .rname{font-size:.95em}
+.rname-in{min-width:0;width:100%;font:inherit;font-size:13.5px;border:1px solid var(--accent);border-radius:4px;padding:1px 4px;background:var(--sheet);color:var(--ink)}
 .radd{opacity:0;color:var(--accent);font-size:15px;line-height:1;text-align:center;cursor:pointer;transition:opacity .12s}
 .ritem:hover .radd{opacity:1}
 .ritem[aria-current="true"] .radd{color:inherit}

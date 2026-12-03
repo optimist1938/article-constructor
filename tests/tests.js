@@ -172,6 +172,20 @@ const tests = {
     W.document.querySelector(".toast button").click(); await frames();
     eq(S().sections.map(x => x.id), ["s1", "s2"], "Undo brings it back");
   },
+  "double-click a section's name in the list to rename it": async () => {
+    await fresh();
+    $('.ritem[data-sid="s2"]').click(); await frames();
+    $('.ritem[data-sid="s2"]').click(); await frames();
+    const inp = $('.ritem[data-sid="s2"] .rname-in');
+    assert(inp && D.activeElement === inp, "the name became a focused text field");
+    inp.value = "Proofs";
+    inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await frames();
+    eq(S().sections.find(x => x.id === "s2").title, "Proofs", "renamed");
+    eq($('.ritem[data-sid="s2"] .rname').textContent, "Proofs", "the list shows the new name");
+    // Two single clicks far apart only select.
+    $('.ritem[data-sid="s1"]').click(); await tick(500); $('.ritem[data-sid="s1"]').click(); await frames();
+    assert(!$(".rname-in"), "slow clicks do not rename");
+  },
   "a formula keeps its source in the text": async () => {
     await fresh();
     const f = D.getElementById("ct-b"); f.focus();

@@ -147,13 +147,48 @@ export function moveSection(sec, kind, before, sub) {
     S.sections.splice(b >= 0 ? b : last >= 0 ? last + 1 : S.sections.length, 0, ...block);
   });
 }
+// Double-click (or double-tap) a section's name in the list to rename it there. The first click selects the section and
+// repaints the list, so the second click lands on a new element: the pair is recognised by section and time instead.
+let lastTap = { id: null, t: 0 }, scrollTimer = 0;
+// The section is brought into view a moment after the click, so the list does not move under a double-click.
+function scrollSoon() { clearTimeout(scrollTimer); scrollTimer = setTimeout(() => els.main.scrollIntoView({ block: "start", behavior: "auto" }), 460); }
+// Timed by when each click happened (e.timeStamp), not when it is handled: the first click repaints the page, which can
+// take longer than a double-click.
+function secondTap(sec, e) {
+  const now = e.timeStamp, again = lastTap.id === sec.id && now - lastTap.t < 450;
+  lastTap = again ? { id: null, t: 0 } : { id: sec.id, t: now };
+  return again;
+}
+// The name turns into a text field. Enter or leaving it saves; Escape cancels.
+function renameInRail(sec) {
+  clearTimeout(scrollTimer);
+  const name = els.rail.querySelector(`.ritem[data-sid="${CSS.escape(sec.id)}"] .rname`);
+  if (!name) return;
+  const inp = h("input", { class: "rname-in", value: sec.title || "", "aria-label": "Section name", placeholder: "Untitled" });
+  const stop = e => e.stopPropagation();
+  for (const t of ["pointerdown", "click", "dblclick", "keyup"]) inp.addEventListener(t, stop);
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true;
+    const v = inp.value.trim();
+    if (!save || v === (sec.title || "")) { inp.replaceWith(name); return; }
+    act(() => { sec.title = v; });
+  };
+  inp.addEventListener("keydown", e => {
+    e.stopPropagation();
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener("blur", () => finish(true));
+  name.replaceWith(inp); inp.focus(); inp.select();
+}
 export function paintRail() {
   const S = store.S;
   const groups = Object.keys(KINDS).map(kind => [
     h("div", { class: "railgrp", "data-kind": kind }, KINDS[kind], h("button", { onclick: () => addSection(kind), "aria-label": "Add a section to " + KINDS[kind] }, "+ add")),
     ...S.sections.filter(x => x.kind === kind).map(sec =>
-      h("button", { class: "ritem" + (parentOf(S, sec) ? " sub" : ""), "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Drag to move the section",
-          onclick: () => { store.gapScope = "sec"; select(sec.id); }, onpointerdown: e => railDrag(e, sec) },
+      h("button", { class: "ritem" + (parentOf(S, sec) ? " sub" : ""), "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Double-click to rename · drag to move",
+          onclick: e => { if (secondTap(sec, e)) return renameInRail(sec); store.gapScope = "sec"; select(sec.id, null, false); scrollSoon(); }, onpointerdown: e => railDrag(e, sec) },
         h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" }, sec.title || "Untitled"), mini(sec.claims),
         parentOf(S, sec) ? h("span", {}) : h("span", { class: "radd", role: "button", "aria-label": "Add a subsection", title: "Add a subsection",
           onclick: e => { e.stopPropagation(); addSubsection(sec); } }, "+"),

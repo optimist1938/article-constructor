@@ -80,10 +80,11 @@ export function renderAll(focusClaim) {
 }
 
 // Open section `id`; with `cid`, also scroll to that claim and put the cursor in it.
-export function select(id, cid) {
+// `scroll` false: do not bring the section into view (the caller does it later, or not at all).
+export function select(id, cid, scroll = true) {
   store.sel = id; store.pendingDelete = null; store.linkFor = null;
   paintScope(); paintMain(cid);
-  if (!cid) els.main.scrollIntoView({ block: "start", behavior: "auto" });
+  if (!cid && scroll) els.main.scrollIntoView({ block: "start", behavior: "auto" });
 }
 
 // Put the cursor in a field of claim `cid` (its text by default) after the next paint, and flash the card.
