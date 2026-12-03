@@ -38,9 +38,11 @@
     },
     "claim": {
       "type": "object",
-      "required": ["id", "status", "text", "evidence"],
+      "required": ["id", "evidence"],
+      "description": "A claim card, or (with `link`) the block of a subsection in its parent section. A claim needs `status` and `text`.",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "description": "Unique within the whole map (arrows refer to it)." },
+        "id": { "type": "string", "minLength": 1, "description": "Unique within the whole map (arrows refer to it). A subsection block's id is \"L\" + the subsection's id." },
+        "link": { "type": "string", "description": "Makes this a subsection block: the id of the subsection it stands for. Kept in step with the subsections by the app; it has no status, text or sources of its own." },
         "status": {
           "enum": ["backed", "shaky", "missing", "question"],
           "description": "backed: the evidence exists. shaky: weak or disputed. missing: no evidence yet. question: an open decision, or a point the authors should answer."

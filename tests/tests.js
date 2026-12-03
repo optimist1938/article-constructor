@@ -172,6 +172,26 @@ const tests = {
     W.document.querySelector(".toast button").click(); await frames();
     eq(S().sections.map(x => x.id), ["s1", "s2"], "Undo brings it back");
   },
+  "a section shows its subsections as blocks: arrows, open, and they go with the subsection": async () => {
+    await fresh();
+    $('.ritem[data-sid="s1"] .radd').click(); await frames();
+    const kid = S().sections[1];
+    $('.ritem[data-sid="s1"]').click(); await tick(500); await frames();
+    const block = $(".claim.subblock");
+    assert(block, "§1 shows a block for its subsection");
+    eq(block.querySelector(".num").textContent, "1.1", "the block is numbered like the subsection");
+    eq([...D.querySelectorAll(".claim:not(.subblock) .num")].map(x => x.textContent), ["1", "2", "3"], "claims keep their numbers");
+    eq($(".legend").textContent.includes("3 claims"), true, "the block is not counted as a claim");
+    // Claim A rests on the block: click A's number, then the block's.
+    D.querySelector('.claim[data-cid="a"] .num').click(); await frames();
+    D.querySelector(".claim.subblock .num").click(); await frames();
+    eq(S().sections[0].claims.find(c => c.id === "a").from, ["L" + kid.id], "an arrow from the block into claim A");
+    D.querySelector(".claim.subblock .go").click(); await frames();
+    eq(D.querySelector(".stitle").value, kid.title, "Open goes to the subsection");
+    // Deleting the subsection takes its block and the arrow with it.
+    D.querySelector(`.ritem[data-sid="${kid.id}"] .rdel`).click(); await frames();
+    eq([S().sections[0].claims.some(c => c.link), S().sections[0].claims.find(c => c.id === "a").from], [false, []], "block and arrow are gone");
+  },
   "double-click a section's name in the list to rename it": async () => {
     await fresh();
     $('.ritem[data-sid="s2"]').click(); await frames();

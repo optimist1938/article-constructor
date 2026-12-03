@@ -10,7 +10,7 @@
 // Typing in a text field is the exception: the field calls endTyping() on focus, then snapshot(key) and changed()
 // on each keystroke, without re-rendering. Repeated snapshots with one key merge, so a field visit is one undo step.
 
-import { secById, normalizeRows } from "./model.js";
+import { secById, normalizeRows, syncLinks } from "./model.js";
 
 export const store = { S: null, sel: null, gapScope: "sec", linkFor: null, pendingDelete: null };
 
@@ -25,6 +25,7 @@ export function setHooks(h) { Object.assign(hooks, h); }
 // Replace the open map (opening a map, importing). Clears undo and redo.
 export function load(S) {
   store.S = S;
+  syncLinks(S);
   store.S.sections.forEach(normalizeRows);
   undoStack.length = redoStack.length = 0; lastSnapKey = null;
   store.linkFor = null; store.pendingDelete = null;
@@ -47,6 +48,7 @@ export function changed() { hooks.save(store.S); }
 
 export function act(fn) {
   snapshot(); fn();
+  syncLinks(store.S);
   store.S.sections.forEach(normalizeRows);
   changed(); hooks.render();
 }

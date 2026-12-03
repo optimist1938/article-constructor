@@ -101,3 +101,7 @@
 [data-skin="sketch"] .cite[data-g]{border-color:var(--g)}
 [data-skin="sketch"] .palette{border:2px solid var(--ink);border-radius:var(--hand2);box-shadow:3px 4px 0 color-mix(in srgb, var(--ink) 14%, transparent)}
 [data-skin="sketch"] .rname-in{font-size:16.5px;border:1.5px solid var(--ink);border-radius:var(--hand2)}
+[data-skin="sketch"] .claim.subblock{background:var(--wash)!important;border-left-width:5px}
+[data-skin="sketch"] .subblock .num{font-size:15px}
+[data-skin="sketch"] .subname{font-weight:400;font-size:20px}
+[data-skin="sketch"] .subcount{font-size:15px}

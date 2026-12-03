@@ -18,7 +18,7 @@ export const allClaims = S => S.sections.flatMap(x => x.claims);
 export function claimRef(S, id) {
   for (const x of S.sections) {
     const k = x.claims.findIndex(c => c.id === id);
-    if (k >= 0) return { sec: x, c: x.claims[k], n: k + 1 };
+    if (k >= 0) return { sec: x, c: x.claims[k], n: claimNo(x, x.claims[k]) };
   }
   return null;
 }
@@ -43,9 +43,40 @@ export function labelOf(S, sec) {
   return sec.kind === "main" ? String(i + 1) : String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : "");
 }
 
+// Subsection blocks: a section shows each of its subsections as a block among its claim cards. A block is stored as
+// a claim with `link: <subsection id>` (id "L" + that id) so it can be dragged and joined by arrows like a claim; it
+// has no text, status or sources of its own and is not counted. syncLinks keeps the blocks in step with the subsections.
+export const own = list => list.filter(c => !c.link);
+export const linkId = sub => "L" + sub.id;
+export function syncLinks(S) {
+  const gone = new Set();
+  for (const sec of S.sections) {
+    const kids = kidsOf(S, sec), want = new Map(kids.map(k => [linkId(k), k]));
+    sec.claims = sec.claims.filter(c => {
+      if (!c.link) return true;
+      const k = want.get(c.id);
+      if (k && c.link === k.id) return true;
+      gone.add(c.id); return false;
+    });
+    for (const k of kids) if (!sec.claims.some(c => c.id === linkId(k))) {
+      gone.delete(linkId(k));
+      const row = sec.claims.length ? Math.max(...sec.claims.map(c => Number.isFinite(c.row) ? c.row : 0)) + 1 : 0;
+      sec.claims.push({ id: linkId(k), link: k.id, row, from: [], evidence: [], text: "", note: "" });
+    }
+  }
+  if (gone.size) for (const c of allClaims(S)) if (c.from) c.from = c.from.filter(id => !gone.has(id));
+}
+// A subsection's state in one word, for its block: the weakest status among its claims ("" when it has none).
+export function worstStatus(list) {
+  const c = counts(list);
+  return c.missing ? "missing" : c.shaky ? "shaky" : c.question ? "question" : c.backed ? "backed" : "";
+}
+// The number a claim card shows: claims are numbered 1, 2, 3… in reading order, subsection blocks are not.
+export function claimNo(sec, c) { return own(sec.claims.slice(0, sec.claims.indexOf(c) + 1)).length; }
+
 export function counts(list) {
   const c = { backed: 0, shaky: 0, missing: 0, question: 0 };
-  for (const cl of list) c[cl.status]++;
+  for (const cl of list) if (!cl.link && c[cl.status] != null) c[cl.status]++;
   return c;
 }
 

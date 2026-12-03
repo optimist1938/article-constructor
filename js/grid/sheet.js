@@ -2,7 +2,7 @@
 
 import { h, toast, bubbleIcon } from "../ui/dom.js";
 import { store, act, changed, undo, snapshot, endTyping } from "../state/store.js";
-import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf, parentOf } from "../state/model.js";
+import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf, parentOf, own, counts, claimNo, worstStatus } from "../state/model.js";
 import { richField, richOf, plainField } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
 import { mathField } from "../ui/math.js";
@@ -39,10 +39,10 @@ export function paintMain(focusClaim) {
   const target = store.linkFor && sec.claims.find(c => c.id === store.linkFor);
   if (store.linkFor && !target) store.linkFor = null;
   const rows = [];
-  sec.claims.forEach((c, i) => { const r = rows.at(-1); (r && r.row === c.row ? r.items : (rows.push({ row: c.row, items: [] }), rows.at(-1).items)).push(claimCard(sec, c, i)); });
+  sec.claims.forEach((c, i) => { const r = rows.at(-1); (r && r.row === c.row ? r.items : (rows.push({ row: c.row, items: [] }), rows.at(-1).items)).push(c.link ? linkCard(sec, c) : claimCard(sec, c, claimNo(sec, c) - 1)); });
   const claims = h("div", { class: "claims" + (store.linkFor ? " linking" : ""), id: "claims" }, ...rows.map(r => h("div", { class: "row" }, ...r.items)));
   const linkbar = target && h("div", { class: "linkbar", role: "status" },
-    `${sec.claims.indexOf(target) + 1} follows from… click the number it rests on`,
+    `${target.link ? labelOf(S, secById(S, target.link) || sec) : claimNo(sec, target)} follows from… click the number it rests on`,
     h("button", { onclick: () => { store.linkFor = null; paintMain(); } }, "Done"));
   const hint = sec.claims.length > 1 && !store.linkFor && h("div", { class: "hint" }, "Click a number to draw arrows into it from the claims it rests on. Drag a number to move the card: beside another card, or onto its own line.");
   els.main.replaceChildren(h("section", { class: "sheet", "aria-label": sec.title || "Section" },
@@ -69,17 +69,7 @@ function claimCard(sec, c, i) {
   const S = store.S;
   const text = richField({ id: "ct-" + c.id, cls: "ctext", html: richOf(c, "html", "text"), label: `Claim ${i + 1}`, placeholder: "Claim",
     snapKey: "ct" + c.id, onchange: (html, txt) => { c.html = html; c.text = txt; changed(); paintQueue(); drawArrows(); } });
-  const target = store.linkFor && claimRef(S, store.linkFor)?.c;
-  const picked = target && target !== c && target.from.includes(c.id);
-  const num = h("button", { class: "num" + (picked ? " picked" : "") + (store.linkFor === c.id ? " target" : ""), "data-s": c.status, "data-n": c.id,
-    "aria-label": `Claim ${i + 1}, ${SNAME[c.status]}`,
-    title: store.linkFor ? (store.linkFor === c.id ? "Done drawing arrows" : "Toggle: the claim follows from this one") : "Click: draw arrows into this claim · Drag: move the card",
-    onpointerdown: e => { if (!store.linkFor && e.button === 0) startDrag(e, sec, c, () => paintMain()); },
-    onclick: () => {
-      if (dragState.justDragged) { dragState.justDragged = false; return; }
-      if (!store.linkFor || store.linkFor === c.id) { store.linkFor = store.linkFor ? null : c.id; paintMain(); return; }
-      act(() => { const f = target.from, k = f.indexOf(c.id); k >= 0 ? f.splice(k, 1) : f.push(c.id); });
-    } }, i + 1);
+  const num = numButton(sec, c, i + 1, `Claim ${i + 1}, ${SNAME[c.status]}`);
   // Premises in other sections show as "← §2.3" links.
   const external = c.from.map(id => claimRef(S, id)).filter(r => r && r.sec !== sec);
   const open = openDetails.has(c.id);
@@ -97,7 +87,7 @@ function claimCard(sec, c, i) {
           h("code", {}, ev.src), ev.note && h("span", {}, ev.note),
           h("button", { "aria-label": "Remove source", onclick: () => act(() => c.evidence.splice(k, 1)) }, "×"))),
         ...external.map(r => h("button", { class: "from", onclick: () => select(r.sec.id, r.c.id), title: r.c.text },
-          `← ${r.sec.kind === "main" ? "§" : ""}${labelOf(S, r.sec)}.${r.n}`)),
+          r.c.link ? `← ${r.sec.kind === "main" ? "§" : ""}${labelOf(S, secById(S, r.c.link) || r.sec)}` : `← ${r.sec.kind === "main" ? "§" : ""}${labelOf(S, r.sec)}.${r.n}`)),
         !open && c.where && h("button", { class: "where", title: "Where the paper supports this (click to edit)", onclick: () => openIt("where") }, c.where),
         !open && h("button", { class: "from more", title: "Where the paper supports this, what would fix it",
           onclick: () => openIt("where") }, c.where || c.fix ? "details" : "＋ details"),
@@ -112,6 +102,41 @@ function claimCard(sec, c, i) {
         act(() => { sec.claims.splice(sec.claims.indexOf(c), 1); for (const x of allClaims(S)) if (x.from) x.from = x.from.filter(id => id !== c.id); });
         toast("Claim deleted", "Undo", () => undo());
       } }, "×"));
+}
+
+// A card's number circle. Drag it to move the card; click it to draw arrows into the card, then click the circles of
+// the cards it rests on. Claim cards and subsection blocks share it.
+function numButton(sec, c, label, aria) {
+  const S = store.S, target = store.linkFor && claimRef(S, store.linkFor)?.c;
+  const picked = target && target !== c && target.from.includes(c.id);
+  const status = c.link ? worstStatus(secById(S, c.link)?.claims || []) : c.status;
+  return h("button", { class: "num" + (picked ? " picked" : "") + (store.linkFor === c.id ? " target" : ""), "data-s": status || null, "data-n": c.id,
+    "aria-label": aria,
+    title: store.linkFor ? (store.linkFor === c.id ? "Done drawing arrows" : "Toggle: the card follows from this one") : "Click: draw arrows into this card · Drag: move the card",
+    onpointerdown: e => { if (!store.linkFor && e.button === 0) startDrag(e, sec, c, () => paintMain()); },
+    onclick: () => {
+      if (dragState.justDragged) { dragState.justDragged = false; return; }
+      if (!store.linkFor || store.linkFor === c.id) { store.linkFor = store.linkFor ? null : c.id; paintMain(); return; }
+      act(() => { const f = target.from, k = f.indexOf(c.id); k >= 0 ? f.splice(k, 1) : f.push(c.id); });
+    } }, label);
+}
+
+// A subsection's block in its parent section: its number and title, how well its claims are backed, and a button
+// that opens it. It moves and takes arrows like a claim card (see numButton); it cannot be deleted on its own.
+function linkCard(sec, c) {
+  const S = store.S, sub = secById(S, c.link);
+  if (!sub) return null;
+  const lab = labelOf(S, sub), list = own(sub.claims), cn = counts(list), n = list.length;
+  const go = () => select(sub.id);
+  return h("article", { class: "claim subblock", "data-cid": c.id,
+      onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
+    numButton(sec, c, lab, `Subsection ${lab}`),
+    h("div", { class: "cbody" },
+      h("button", { class: "subname", title: "Open this subsection", onclick: go }, sub.title || "Untitled"),
+      h("div", { class: "meta" },
+        h("span", { class: "mini" }, ...STATUS.map(k => h("span", { style: `width:${n ? cn[k] / n * 100 : 0}%;background:var(--${k})` }))),
+        h("span", { class: "subcount" }, n === 1 ? "1 claim" : `${n} claims`),
+        h("button", { class: "ibtn go", title: "Open this subsection", onclick: go }, "Open →"))));
 }
 
 // A comment on a claim, of any status: what bothers you about it (stored as the claim's `note`).

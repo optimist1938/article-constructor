@@ -3,10 +3,10 @@
 
 import { h, s, bubbleIcon, toast } from "./dom.js";
 import { store, act, undo } from "../state/store.js";
-import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid, parentOf, kidsOf } from "../state/model.js";
+import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid, parentOf, kidsOf, own } from "../state/model.js";
 import { els, select, paintScope } from "./render.js";
 
-const scopeClaims = () => store.gapScope === "all" ? allClaims(store.S) : (secById(store.S, store.sel) || { claims: [] }).claims;
+const scopeClaims = () => own(store.gapScope === "all" ? allClaims(store.S) : (secById(store.S, store.sel) || { claims: [] }).claims);
 function scopeName() {
   const x = secById(store.S, store.sel);
   return store.gapScope === "all" || !x ? "whole paper" : (x.kind === "main" ? "§" : "") + labelOf(store.S, x) + " " + (x.title || "Untitled");
@@ -34,19 +34,19 @@ export function paintDial() {
   const rings = [{ kind: "main", r0: 112, r1: 148 }, { kind: "appendix", r0: 66, r1: 98 }];
   for (const R of rings) {
     const secs = S.sections.filter(x => x.kind === R.kind);
-    const total = secs.reduce((t, x) => t + Math.max(1, x.claims.length), 0) || 1;
+    const total = secs.reduce((t, x) => t + Math.max(1, own(x.claims).length), 0) || 1;
     const gap = secs.length > 1 ? 0.035 : 0;
     let a = -Math.PI / 2;
     for (const sec of secs) {
-      const span = (Math.max(1, sec.claims.length) / total) * Math.PI * 2;
+      const span = (Math.max(1, own(sec.claims).length) / total) * Math.PI * 2;
       const a0 = a + gap / 2, a1 = a + span - gap / 2 - (secs.length === 1 ? 1e-4 : 0), on = sec.id === store.sel;
       const g = s("g", { class: "seg", tabindex: 0, role: "button", "aria-label": `${labelOf(S, sec)} ${sec.title}`,
         onclick: () => select(sec.id), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(sec.id); } } });
       g.append(s("title", {}, `${labelOf(S, sec)}. ${sec.title}`));
       const r0 = R.r0, r1 = R.r1 + (on ? 7 : 0);
-      if (!sec.claims.length) g.append(s("path", { d: arc(C, C, r0, r1, a0, a1), fill: "var(--wash)", stroke: "var(--rule)" }));
+      if (!own(sec.claims).length) g.append(s("path", { d: arc(C, C, r0, r1, a0, a1), fill: "var(--wash)", stroke: "var(--rule)" }));
       else {
-        const c = counts(sec.claims), n = sec.claims.length; let b = a0;
+        const c = counts(sec.claims), n = own(sec.claims).length; let b = a0;
         for (const k of STATUS) { if (!c[k]) continue; const e = b + (a1 - a0) * c[k] / n; g.append(s("path", { d: arc(C, C, r0, r1, b, e), fill: `var(--${k})`, opacity: on ? 1 : .78 })); b = e; }
       }
       if (on) g.append(s("path", { d: arc(C, C, r0 - 3, r1 + 3, a0 - .01, a1 + .01), fill: "none", stroke: "var(--ink)", "stroke-width": 1.6 }));
@@ -67,7 +67,7 @@ function addSection(kind) {
   act(() => { store.S.sections.push({ id, kind, title: "New section", purpose: "", claims: [] }); store.sel = id; store.gapScope = "sec"; });
   requestAnimationFrame(() => { const t = document.getElementById("stitle-" + id); t?.focus(); t?.select(); });
 }
-const mini = list => { const c = counts(list), n = list.length || 1; return h("span", { class: "mini" }, ...STATUS.map(k => h("span", { style: `width:${c[k] / n * 100}%;background:var(--${k})` }))); };
+const mini = list => { const c = counts(list), n = own(list).length || 1; return h("span", { class: "mini" }, ...STATUS.map(k => h("span", { style: `width:${c[k] / n * 100}%;background:var(--${k})` }))); };
 // Drag a section in the list to move it. Its number follows its new place; dropped under another heading
 // (Main text, Appendix, Parking lot) it becomes that kind of section.
 function railDrag(e, sec) {
@@ -203,7 +203,7 @@ export function paintRail() {
 // ---------- queue: the Gaps list ----------
 export function paintQueue() {
   const S = store.S, all = store.gapScope === "all", secs = all ? S.sections : [secById(S, store.sel)].filter(Boolean);
-  const items = k => secs.flatMap(sec => sec.claims.map((c, i) => ({ sec, c, n: i + 1 })).filter(x => x.c.status === k));
+  const items = k => secs.flatMap(sec => own(sec.claims).map((c, i) => ({ sec, c, n: i + 1 })).filter(x => x.c.status === k));
   const block = k => {
     const list = items(k);
     return [h("div", { class: `qgrp ${k}` }, `${k === "question" ? "Open questions" : SNAME[k]} · ${list.length}`),
@@ -216,7 +216,7 @@ export function paintQueue() {
     h("button", { "aria-pressed": String(!all), onclick: () => { store.gapScope = "sec"; paintScope(); } }, "This section"),
     h("button", { "aria-pressed": String(all), onclick: () => { store.gapScope = "all"; paintScope(); } }, `All · ${tot.missing + tot.shaky + tot.question}`));
   // Comments on claims of any status, after the gaps.
-  const commented = secs.flatMap(sec => sec.claims.map((c, i) => ({ sec, c, n: i + 1 })).filter(x => (x.c.note || "").trim()));
+  const commented = secs.flatMap(sec => own(sec.claims).map((c, i) => ({ sec, c, n: i + 1 })).filter(x => (x.c.note || "").trim()));
   const comments = commented.length ? [h("div", { class: "qgrp cmts" }, `Comments · ${commented.length}`),
     ...commented.map(({ sec, c, n }) => h("button", { class: "qitem", onclick: () => select(sec.id, c.id) },
       h("span", { class: "rlab" }, all ? labelOf(S, sec) : n),

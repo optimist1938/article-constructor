@@ -85,6 +85,14 @@ button{cursor:pointer}
 .rname{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--wash)}
 .mini span{height:100%}
+/* a subsection's block in its parent section */
+.claim.subblock{border-left:4px solid var(--accent)}
+.subblock .num{font-size:13px;letter-spacing:-.02em}
+.subname{border:0;background:none;padding:4px 0 0;text-align:left;font-family:var(--display);font-weight:700;font-size:17px;color:var(--ink);cursor:pointer}
+.subname:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.subblock .mini{width:90px}
+.subcount{font-size:12px;color:var(--ink-3)}
+.ibtn.go{margin-left:auto}
 /* main: the open section */
 .sheet{background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:24px clamp(16px,3vw,36px) 28px;display:grid;gap:18px}
 .shead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;align-items:baseline}
