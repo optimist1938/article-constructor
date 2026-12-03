@@ -12,7 +12,8 @@ Show a research paper as a map of its argument: the claims it makes, the evidenc
   - **question:** an open decision ("should we include this at all?"), or a point a reader wants the authors to answer. It shows in blue with a dotted number.
 - **Arrows** run from a claim to the claims it rests on. Click a claim's number, then the numbers of its premises. Drag a card by its number to move it beside another card or onto its own row.
 - **Evidence** is attached as reference chips. Type a paper title, an author, an arXiv or DOI link, or any free text into a card's **+** field. Paper chips get their title, authors, year and venue from [OpenAlex](https://openalex.org). You can rename a chip, drag it to reorder it, or drag it onto another claim to move it there.
-- Each claim can also record **where** the paper supports it (page, section, figure), **what would fix** a gap, and a note.
+- Each claim can also record **where** the paper supports it (page, section, figure) and **what would fix** a gap.
+- **Comments:** any card, whatever its status, can carry a comment saying what bothers you about it. Hover a card and click **💬 comment**; the comment shows as a bubble under the card, and the Gaps list collects all comments under **Comments**.
 - The **dial**, the **coloured bar** and the **Gaps** list show what is shaky, missing or open, for the open section or the whole paper ("General · all gaps").
 - **Undo and redo** (⌘Z / ⌘⇧Z, or the ↶ ↷ buttons), two looks (**Clean** and **Sketch**), light and dark.
 
@@ -86,7 +87,7 @@ A map is one JSON object, described by [`schema/map.schema.json`](schema/map.sch
       "row": 1,                                     // grid row; claims with the same row sit side by side
       "where": "§3.2.1, footnote 4",                // optional: where the paper supports it
       "fix": "An ablation without the scaling…",    // optional: what would close the gap
-      "note": "",
+      "note": "Is this ablation on the same data?",  // optional: a comment on the claim
       "evidence": [
         { "src": "arXiv:1607.06450", "note": "", "meta": { "title": "Layer Normalization", "authors": ["…"], "year": "2016", "venue": "", "url": "" } },
         { "src": "Lab notebook, week 3", "note": "raw data" }

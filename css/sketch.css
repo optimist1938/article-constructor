@@ -96,3 +96,5 @@
 [data-skin="sketch"] .overlay .box{border:2px solid var(--ink);border-radius:var(--hand)}
 [data-skin="sketch"] .where{border:1.5px solid var(--ink-3);border-radius:var(--hand2);font-size:14px}
 [data-skin="sketch"] .fixline{font-size:15px}
+[data-skin="sketch"] .comment{border:1.5px solid var(--ink);border-radius:var(--hand2);background:var(--sheet);box-shadow:2px 2px 0 color-mix(in srgb, var(--ink) 14%, transparent)}
+[data-skin="sketch"] .cfield{font-size:16px}

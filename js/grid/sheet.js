@@ -11,8 +11,9 @@ import { startDrag, dragState } from "./drag.js";
 import { drawArrows, watchClaims } from "./arrows.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
 
-// Claims whose detail fields (where / what would fix it / note) are open for editing. View state, not saved.
-// Closed, `where` shows as a tag in the card's meta row and `fix` and `note` as lines under the card.
+// Claims whose detail fields (where / what would fix it) are open for editing. View state, not saved.
+// Closed, `where` shows as a tag in the card's meta row and `fix` as a line under the card.
+// The claim's `note` is its comment: a bubble under the card, shown whenever it is not empty (see commentBox).
 const openDetails = new Set();
 
 export function paintMain(focusClaim) {
@@ -93,6 +94,7 @@ function claimCard(sec, c, i) {
   // Premises in other sections show as "← §2.3" links.
   const external = c.from.map(id => claimRef(S, id)).filter(r => r && r.sec !== sec);
   const open = openDetails.has(c.id);
+  const comment = commentBox(c);
   const openIt = focusKey => { openDetails.add(c.id); paintMain(); requestAnimationFrame(() => document.getElementById(focusKey + "-" + c.id)?.focus()); };
   return h("article", { class: "claim", "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
@@ -108,13 +110,14 @@ function claimCard(sec, c, i) {
         ...external.map(r => h("button", { class: "from", onclick: () => select(r.sec.id, r.c.id), title: r.c.text },
           `← ${r.sec.kind === "main" ? "§" : ""}${labelOf(S, r.sec)}.${r.n}`)),
         !open && c.where && h("button", { class: "where", title: "Where the paper supports this (click to edit)", onclick: () => openIt("where") }, c.where),
-        !open && h("button", { class: "from more", title: "Where the paper supports this, what would fix it, a note",
-          onclick: () => openIt("where") }, c.where || c.fix || c.note ? "details" : "＋ details"),
+        !open && h("button", { class: "from more", title: "Where the paper supports this, what would fix it",
+          onclick: () => openIt("where") }, c.where || c.fix ? "details" : "＋ details"),
+        comment.add,
         sourceInput(c, cid => focusField(cid, "ev-"))),
       c.evidence.some(ev => paperRef(ev.src)) && h("div", { class: "cites" },
         ...c.evidence.map((ev, k) => paperRef(ev.src) ? citeChip(c, ev, k) : null)),
+      comment.box,
       !open && c.fix && h("button", { class: "fixline", title: "What would fix this gap (click to edit)", onclick: () => openIt("fix") }, h("b", {}, "Would fix it: "), c.fix),
-      !open && c.note && h("button", { class: "fixline", title: "Note (click to edit)", onclick: () => openIt("note") }, h("b", {}, "Note: "), c.note),
       open && details(c)),
     h("button", { class: "tbtn x", "aria-label": "Delete claim", title: "Delete claim",
       onclick: () => {
@@ -123,7 +126,26 @@ function claimCard(sec, c, i) {
       } }, "×"));
 }
 
-// Optional fields of a claim (schema v1): where the paper supports it, what evidence would fix a gap, a free note.
+// A comment on a claim, of any status: what bothers you about it (stored as the claim's `note`).
+// A non-empty comment always shows as a bubble under the card. "💬 comment" in the meta row opens an empty one;
+// leaving it empty closes it again. Both are built every time and only shown or hidden, so opening and closing
+// never repaints the section (a repaint on blur would swallow the click that caused it).
+function commentBox(c) {
+  const has = () => !!(c.note || "").trim();
+  const field = plainField("textarea", { id: "cm-" + c.id, class: "cfield", value: c.note || "", rows: 1, snapKey: "cm" + c.id,
+    placeholder: "What bothers you about this claim?", "aria-label": "Comment on this claim",
+    oninput: e => { if (e.target.value) c.note = e.target.value; else c.note = ""; changed(); paintQueue(); drawArrows(); },
+    onkeydown: e => { if (e.key === "Escape") field.blur(); } });
+  const box = h("div", { class: "comment", hidden: !has() },
+    h("span", { class: "cicon", "aria-hidden": "true" }, "💬"), field,
+    h("button", { class: "cdel", "aria-label": "Delete comment", title: "Delete comment", onclick: () => act(() => { c.note = ""; }) }, "×"));
+  const add = h("button", { class: "from more cadd", hidden: has(), title: "Comment: what bothers you about this claim",
+    onclick: () => { add.hidden = true; box.hidden = false; drawArrows(); field.focus(); } }, "💬 comment");
+  field.addEventListener("blur", () => { if (has()) return; c.note = ""; box.hidden = true; add.hidden = false; drawArrows(); });
+  return { box, add };
+}
+
+// Optional fields of a claim (schema v1): where the paper supports it, what evidence would fix a gap.
 function details(c) {
   const row = (key, label, tag, placeholder) => h("label", { class: "drow" }, h("span", {}, label),
     plainField(tag, { id: key + "-" + c.id, class: "dfield", value: c[key] || "", placeholder, rows: tag === "textarea" ? 1 : null, snapKey: key + c.id,
@@ -132,6 +154,5 @@ function details(c) {
   return h("div", { class: "details" },
     row("where", "Where in the paper", "input", "p. 4, §3.2, Fig. 2"),
     showFix && row("fix", "Would fix it", "textarea", "What evidence would close this gap"),
-    row("note", "Note", "textarea", ""),
     h("button", { class: "from", onclick: () => { openDetails.delete(c.id); paintMain(); } }, "Done"));
 }

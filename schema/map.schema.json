@@ -51,7 +51,7 @@
         "row": { "type": "integer", "minimum": 0, "description": "Grid row within the section; claims with the same row sit side by side. Filled in when missing." },
         "where": { "type": "string", "description": "Where the paper supports or makes the claim: page, section, figure, table, e.g. \"p. 4, §3.2, Fig. 2\"." },
         "fix": { "type": "string", "description": "For a gap: what evidence would close it." },
-        "note": { "type": "string" }
+        "note": { "type": "string", "description": "A comment on the claim: what bothers you about it. Shown as a bubble under the card and listed under Comments in the Gaps panel." }
       },
       "additionalProperties": false
     },

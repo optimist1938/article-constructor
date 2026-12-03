@@ -46,7 +46,7 @@ export function outlineText(S) {
         out.push(`- [${SNAME[c.status]}] ${richMd(richOf(c, "html", "text"))}${c.where ? ` (${c.where})` : ""}`);
         for (const ev of c.evidence) out.push(`  - ${ev.meta ? `${citeWho(ev.meta)} ${ev.meta.year}, "${ev.meta.title}"${ev.meta.venue ? ", " + ev.meta.venue : ""}, ` : ""}${ev.src}${ev.note ? " · " + ev.note : ""}`);
         if (c.fix) out.push(`  - would fix it: ${c.fix}`);
-        if (c.note) out.push(`  - note: ${c.note}`);
+        if (c.note) out.push(`  - comment: ${c.note}`);
       }
       out.push("");
     }

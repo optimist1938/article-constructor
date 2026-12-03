@@ -152,6 +152,22 @@ const tests = {
     eq(claim("a").evidence.map(e => e.src), ["arXiv:1409.0473"], "A keeps one source");
     eq(claim("c").evidence.map(e => e.src), ["arXiv:1412.6980"], "C got the moved source");
   },
+  "comment on a claim": async () => {
+    await fresh();
+    const box = () => $('.claim[data-cid="b"] .comment'), add = () => $('.claim[data-cid="b"] .cadd');
+    assert(box().hidden && !add().hidden, "no comment yet: the box is hidden and the button shows");
+    add().click(); await frames();
+    const field = D.getElementById("cm-b");
+    assert(!box().hidden && D.activeElement === field, "the box opens with the cursor in it");
+    field.blur(); await frames();
+    assert(box().hidden && claim("b").note === "", "left empty, it closes again");
+    add().click(); field.value = "Is this on the same data?"; field.dispatchEvent(new W.Event("input", { bubbles: true })); field.blur(); await frames();
+    eq(claim("b").note, "Is this on the same data?", "the comment is stored");
+    assert(!box().hidden, "a comment stays visible");
+    assert($$(".queue .qcomment").some(x => x.textContent.includes("same data")), "the Gaps list shows it under Comments");
+    $('.claim[data-cid="b"] .cdel').click(); await frames();
+    eq(claim("b").note, "", "deleted");
+  },
   "undo and redo": async () => {
     await fresh();
     assert($("#undo").disabled, "nothing to undo on a freshly opened map");

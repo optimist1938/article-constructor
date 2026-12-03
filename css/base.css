@@ -311,6 +311,21 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 .details .from{justify-self:end}
 .qfix{display:block;font-size:12px;color:var(--ink-3);margin-top:2px}
 
+/* comments: what bothers you about a claim (the claim's `note`) */
+.comment{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:start;margin-top:2px;padding:4px 4px 4px 8px;
+  background:color-mix(in srgb, var(--accent) 7%, var(--sheet));border:1px solid color-mix(in srgb, var(--accent) 35%, transparent);border-radius:8px}
+.cicon{font-size:13px;line-height:1.5}
+.cfield{overflow:hidden;width:100%;border:0;background:transparent;font-size:13.5px;line-height:1.4;color:var(--ink);padding:1px 0;resize:none;field-sizing:content;min-height:1.4em}
+.cfield:focus{outline:none}
+.cfield::placeholder{color:var(--ink-3)}
+.comment:focus-within{border-color:var(--accent)}
+.cdel{border:0;background:none;color:var(--ink-3);padding:0 4px;font-size:14px;line-height:1.3;opacity:0;transition:opacity .12s}
+.comment:hover .cdel,.comment:focus-within .cdel{opacity:1}
+@media (hover:none){.cdel{opacity:.6}}
+.cdel:hover{color:var(--missing)}
+.qgrp.cmts{color:var(--accent)}
+.qcomment{display:block;color:var(--ink);margin-bottom:2px}
+
 /* dialogs: maps, settings, outline */
 .boxhead{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:17px}
 .overlay .box{max-height:calc(100vh - 32px);overflow:auto}
