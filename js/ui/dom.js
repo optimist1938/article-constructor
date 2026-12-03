@@ -27,6 +27,10 @@ export function s(tag, attrs, ...kids) {
 export const bubbleIcon = () => s("svg", { class: "bubble", viewBox: "0 0 18 16", width: 17, height: 15, "aria-hidden": "true" },
   s("path", { d: "M3.4 2.9C6 1.6 11.6 1.4 14.3 2.8c1.9 1 2.1 4.6.5 6.1-1.5 1.4-4.9 1.8-7.2 1.4l-3.9 3.3.8-3.6C2.4 9.2 1.6 7.4 1.9 5.6c.1-1.1.6-2.1 1.5-2.7z",
     fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+// A pencil, drawn to fill its 16×16 box evenly (its outline spans 2.75…13.25 both ways), so it centres like the colour dot.
+export const pencilIcon = () => s("svg", { class: "pencil", viewBox: "0 0 16 16", width: 12, height: 12, "aria-hidden": "true" },
+  s("path", { d: "M2.75 13.25l1-3.5 7-7 2.5 2.5-7 7zM9.25 4.25l2.5 2.5",
+    fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
 
 let toastTimer;
 // A message at the bottom of the screen for a few seconds, with an optional action button ("Undo").

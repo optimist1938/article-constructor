@@ -3,7 +3,7 @@
 // An evidence item is { src, note, label?, meta? }; `label` is a name someone typed in place of the paper title,
 // `meta` is { title, authors, year, venue, url } filled in from OpenAlex (or written by hand / by the Claude skill).
 
-import { h, toast } from "../ui/dom.js";
+import { h, toast, pencilIcon } from "../ui/dom.js";
 import { store, act, quietAct } from "../state/store.js";
 import { allClaims, claimRef } from "../state/model.js";
 import { paperRef, citeWho, venueShort } from "./parse.js";
@@ -64,7 +64,7 @@ export function citeChip(c, ev, k) {
   const p = paperRef(ev.src), m = ev.meta;
   if (!m && !lookState.has(ev.src)) lookupPaper(ev.src);
   const vs = m && venueShort(m.venue);
-  const mark = vs ? h("span", { class: "cite-mark venue", title: m.venue }, vs) : h("span", { class: "cite-mark" }, p.kind === "arxiv" ? "arXiv" : p.kind === "oa" ? "OpenAlex" : "DOI");
+  const mark = vs ? h("span", { class: "cite-mark venue" }, vs) : h("span", { class: "cite-mark" }, p.kind === "arxiv" ? "arXiv" : p.kind === "oa" ? "OpenAlex" : "DOI");
   const link = h("a", { href: m && m.url || p.url, target: "_blank", rel: "noopener",
       "aria-label": m ? `${m.title}, ${citeWho(m)} ${m.year}${m.venue ? ", " + m.venue : ""} (opens in a new tab)` : p.label },
     mark, h("span", { class: "cite-who" }, ev.label || (m ? m.title || citeWho(m) : lookState.get(ev.src) === "busy" ? "Looking up…" : p.id)),
@@ -72,17 +72,20 @@ export function citeChip(c, ev, k) {
   link.draggable = false;
   const chip = h("span", { class: "cite" + (m || ev.label ? "" : " pending") + (ev.label ? " renamed" : ""), "data-src": ev.src, "data-cid": c.id,
       "data-g": ev.color || null, style: ev.color ? `--g:var(--g-${ev.color})` : null,
-      title: "Drag beside another reference to share its line, between lines for a line of its own, or onto another claim to move it",
       onpointerdown: e => citeDrag(e, c, ev, chip) }, link,
     ev.note && h("span", { class: "cite-note" }, ev.note),
     h("button", { class: "cite-edit cite-color", "aria-label": "Group colour", title: "Colour: group this reference with others",
       onclick: e => openPalette(e.currentTarget, ev) }, h("i", {})),
     h("button", { class: "cite-edit", "aria-label": "Rename this source", title: "Rename (leave empty to show the paper title)",
-      onclick: () => renameCite(c, ev, link) }, "✎"),
+      onclick: () => renameCite(c, ev, link) }, pencilIcon()),
     h("button", { "aria-label": "Remove source", onclick: () => { hideRef(true); act(() => c.evidence.splice(k, 1)); } }, "×"));
-  const show = () => showRef(chip, ev, p);
-  link.addEventListener("mouseenter", show); link.addEventListener("focus", show);
-  chip.addEventListener("mouseleave", () => hideRef()); link.addEventListener("blur", () => hideRef());
+  // Hover: a small label with the paper's full name. The full card (authors, links) opens on a click of the venue mark.
+  const tip = () => showTip(link, m && m.title ? m.title + (m.year ? ` (${m.year})` : "") : p.label);
+  link.addEventListener("mouseenter", tip); link.addEventListener("focus", tip);
+  link.addEventListener("mouseleave", hideTip); link.addEventListener("blur", hideTip);
+  mark.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); hideTip(); refEl && refEl.classList.contains("on") && refEl.dataset.src === ev.src ? hideRef(true) : showRef(chip, ev, p); });
+  mark.title = "Details";
+  chip.addEventListener("mouseleave", () => hideRef());
   return chip;
 }
 
@@ -183,7 +186,26 @@ function renameCite(c, ev, link) {
   link.replaceWith(inp); inp.focus(); inp.select();
 }
 
-// ---------- the reference card shown on hover ----------
+// ---------- the name label shown on hover ----------
+let tipEl = null, tipTimer = 0;
+export function showTip(anchor, text) {
+  clearTimeout(tipTimer);
+  if (!text) return;
+  tipTimer = setTimeout(() => {
+    if (!anchor.isConnected || document.body.classList.contains("citedragging")) return;
+    if (!tipEl) { tipEl = h("div", { class: "reftip", role: "tooltip" }); document.body.append(tipEl); }
+    tipEl.textContent = text;
+    tipEl.classList.add("on");
+    const r = anchor.getBoundingClientRect(), W = tipEl.offsetWidth, H = tipEl.offsetHeight;
+    tipEl.style.left = Math.max(8, Math.min(innerWidth - W - 8, r.left)) + "px";
+    tipEl.style.top = (r.top - H - 6 > 8 ? r.top - H - 6 : r.bottom + 6) + "px";
+  }, 450);
+}
+export function hideTip() { clearTimeout(tipTimer); tipEl && tipEl.classList.remove("on"); }
+addEventListener("scroll", hideTip, { passive: true });
+addEventListener("pointerdown", hideTip, true);
+
+// ---------- the reference card, opened from a chip's venue mark ----------
 let refEl = null, refTimer = 0;
 export function showRef(anchor, ev, p) {
   clearTimeout(refTimer);

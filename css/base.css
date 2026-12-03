@@ -228,11 +228,13 @@ button{cursor:pointer}
 .cite a{display:inline-flex;align-items:center;gap:7px;padding:3px 4px 3px 3px;color:var(--ink);text-decoration:none;min-width:0}
 .cite a:hover .cite-who,.cite a:focus-visible .cite-who{text-decoration:underline;text-decoration-color:var(--arx);text-underline-offset:2px}
 .cites{display:grid;gap:5px;justify-items:start;margin-top:1px}
-.cite-mark{background:var(--arx);color:#fff;border-radius:999px;padding:3px 7px 2px;font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:.04em;min-width:52px;text-align:center;white-space:nowrap}
+.cite-mark{cursor:pointer;background:var(--arx);color:#fff;border-radius:999px;padding:3px 7px 2px;font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:.04em;min-width:52px;text-align:center;white-space:nowrap}
 .cite-mark.venue{background:var(--venue)}
 .cite-who{font-family:var(--cite);font-style:italic;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .cite.renamed .cite-who{font-style:normal;font-family:var(--body);font-weight:500}
-.cite .cite-edit{color:var(--ink-3);padding:0 2px 0 6px;font-size:12px;opacity:0;transition:opacity .12s}
+.cite .cite-edit{position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;padding:0;align-self:center;color:var(--ink-3);opacity:0;transition:opacity .12s}
+.cite .cite-edit>*{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;box-sizing:border-box}
+.cite .pencil{display:block}
 .cite:hover .cite-edit,.cite:focus-within .cite-edit{opacity:1}
 .cite .cite-edit:hover{color:var(--accent)}
 @media (hover:none){.cite .cite-edit{opacity:.6}}
@@ -249,6 +251,8 @@ button{cursor:pointer}
   border-top:3px solid var(--arx);border-radius:8px;padding:12px 14px 11px;box-shadow:0 12px 32px rgba(10,14,25,.18);display:grid;gap:6px;
   opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s;pointer-events:none}
 .refcard.on{opacity:1;transform:none;pointer-events:auto}
+.reftip{position:fixed;z-index:60;max-width:min(420px,calc(100vw - 16px));padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--paper);font-size:12px;line-height:1.3;pointer-events:none;opacity:0;transition:opacity .1s}
+.reftip.on{opacity:1}
 .refcard .rc-top{display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;color:var(--ink-3);text-transform:uppercase}
 .refcard .rc-venue{color:var(--arx);font-weight:600;text-transform:none;letter-spacing:0;font-size:11.5px}
 .refcard.pub{border-top-color:var(--venue)}
@@ -356,7 +360,7 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 :root[data-theme="dark"]{--g-red:#FF8787;--g-orange:#FFA94D;--g-yellow:#FFD43B;--g-green:#69DB7C;--g-teal:#3BC9DB;--g-blue:#74C0FC;--g-violet:#B197FC;--g-pink:#F783AC}
 .cite-line{display:flex;flex-wrap:wrap;gap:5px;max-width:100%;min-width:0}
 .cite[data-g]{border-color:var(--g);background:color-mix(in srgb, var(--g) 14%, var(--sheet))}
-.cite .cite-color{position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;padding:0;margin-left:2px;display:inline-block;vertical-align:middle}
+.cite .cite-color{margin-left:4px}
 .cite-color i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;box-sizing:border-box;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ink-3);display:block}
 .cite[data-g] .cite-color i{background:var(--g);border-color:var(--g)}
 .cite[data-g] .cite-color{opacity:1}

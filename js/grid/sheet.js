@@ -5,7 +5,7 @@ import { store, act, changed, undo, snapshot, endTyping } from "../state/store.j
 import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf } from "../state/model.js";
 import { richField, richOf, plainField } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
-import { citeBlock, showRef, hideRef } from "../refs/chips.js";
+import { citeBlock, showTip, hideTip, hideRef } from "../refs/chips.js";
 import { sourceInput, mentionInput } from "../refs/suggest.js";
 import { startDrag, dragState } from "./drag.js";
 import { drawArrows, watchClaims } from "./arrows.js";
@@ -163,12 +163,15 @@ function commentBox(c) {
   });
   return { box, add };
 }
-// A mention tag: the paper's name, in its group colour if it has one. Hover: the reference card, with links to the paper.
+// A mention tag: the paper's name, in its group colour if it has one. Hover: the paper's full name.
 function mentionEl(r) {
   const el = h("span", { class: "mention", "data-src": r.src, "data-g": r.color || null, style: r.color ? `--g:var(--g-${r.color})` : null }, r.at);
   el._ref = r;
   const p = paperRef(r.src);
-  if (p) { el.addEventListener("mouseenter", () => showRef(el, r, p)); el.addEventListener("mouseleave", () => hideRef()); }
+  if (p) {
+    el.addEventListener("mouseenter", () => { const m = el._ref.meta; showTip(el, m && m.title ? m.title + (m.year ? ` (${m.year})` : "") : p.label); });
+    el.addEventListener("mouseleave", hideTip);
+  }
   return el;
 }
 // Stored comment -> nodes for the editor: text, line breaks and mention tags.
