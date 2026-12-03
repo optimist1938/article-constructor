@@ -216,13 +216,13 @@ button{cursor:pointer}
 .fmtbar{position:fixed;z-index:20;display:flex;align-items:center;gap:2px;padding:4px;background:var(--sheet);color:var(--ink);
   border:1px solid var(--rule);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.16)}
 .fmtbar[hidden]{display:none}
-.fmtbar button{flex:none;box-sizing:border-box;width:30px;height:30px;border:0;background:none;border-radius:6px;display:grid;place-items:center;font-size:15px;line-height:1;padding:0;color:var(--ink)}
+.fmtbar button{position:relative;flex:none;box-sizing:border-box;width:30px;height:30px;border:0;background:none;border-radius:6px;display:grid;place-items:center;font-size:15px;line-height:1;padding:0;color:var(--ink)}
 .fmtbar button:hover{background:var(--wash)}
 .fmtbar button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 .fmtbar .sep{width:1px;height:20px;background:var(--rule);margin:0 3px}
 .fmtbar button[data-tc][aria-pressed="true"],.fmtbar button[data-hc][aria-pressed="true"]{background:var(--wash);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
 .fmtbar .tcol{font-weight:700;font-size:16px}
-.fmtbar .sw{margin:0;width:16px;height:16px;border-radius:50%;border:1px solid color-mix(in srgb, var(--ink) 25%, transparent)}
+.fmtbar .sw{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;box-sizing:border-box;width:16px;height:16px;border-radius:50%;border:1px solid color-mix(in srgb, var(--ink) 25%, transparent)}
 /* Paper citations: an arXiv source shows as "Author et al. 2025" and opens a reference card on hover. */
 .cite{display:inline-flex;align-items:stretch;max-width:100%;min-width:0;border:1px solid var(--rule);background:var(--sheet);border-radius:999px;overflow:hidden;font-size:12.5px;line-height:1}
 .cite a{display:inline-flex;align-items:center;gap:7px;padding:3px 4px 3px 3px;color:var(--ink);text-decoration:none;min-width:0}
@@ -356,12 +356,15 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 :root[data-theme="dark"]{--g-red:#FF8787;--g-orange:#FFA94D;--g-yellow:#FFD43B;--g-green:#69DB7C;--g-teal:#3BC9DB;--g-blue:#74C0FC;--g-violet:#B197FC;--g-pink:#F783AC}
 .cite-line{display:flex;flex-wrap:wrap;gap:5px;max-width:100%;min-width:0}
 .cite[data-g]{border-color:var(--g);background:color-mix(in srgb, var(--g) 14%, var(--sheet))}
-.cite .cite-color{padding:0 2px 0 6px;display:inline-grid;place-items:center}
-.cite-color i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ink-3);display:block}
+.cite .cite-color{position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;padding:0;margin-left:2px;display:inline-block;vertical-align:middle}
+.cite-color i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;box-sizing:border-box;width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ink-3);display:block}
 .cite[data-g] .cite-color i{background:var(--g);border-color:var(--g)}
 .cite[data-g] .cite-color{opacity:1}
 .palette{position:fixed;z-index:85;display:flex;gap:4px;padding:6px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;box-shadow:0 8px 24px rgba(10,14,25,.18)}
-.pal{width:22px;height:22px;border-radius:50%;border:2px solid var(--sheet);background:var(--g);padding:0;box-shadow:0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent)}
+.pal{position:relative;flex:none;box-sizing:border-box;width:22px;height:22px;border-radius:50%;border:2px solid var(--sheet);background:var(--g);padding:0;box-shadow:0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent)}
 .pal.on{box-shadow:0 0 0 2px var(--ink)}
-.pal.none{background:var(--sheet);color:var(--ink-3);font-size:13px;line-height:1}
+.pal.none{background:var(--sheet);color:var(--ink-3);font-size:0}
+.pal.none::before,.pal.none::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;box-sizing:border-box;width:9px;height:1.5px;border-radius:1px;background:currentColor}
+.pal.none::before{transform:translate(-50%,-50%) rotate(45deg)}
+.pal.none::after{transform:translate(-50%,-50%) rotate(-45deg)}
 .mention[data-g]{color:var(--g);background:color-mix(in srgb, var(--g) 14%, transparent)}
