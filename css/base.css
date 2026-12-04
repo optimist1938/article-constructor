@@ -501,13 +501,20 @@ img.gone{min-height:48px;min-width:120px;background:repeating-linear-gradient(45
 .cimgpic{display:block;max-width:100%;border:0;padding:0;background:none;cursor:zoom-in;touch-action:none}
 .cimgpic img{height:auto;max-width:100%}
 /* a table card folded down to one line (see tableCard in js/grid/table.js) */
-.ffold{display:inline-flex;align-items:center;gap:8px;border:0;background:none;padding:2px 4px;margin:0 0 4px -4px;color:var(--ink-3);
-  font:inherit;font-size:13px;cursor:pointer;border-radius:6px;text-align:left;max-width:100%}
+.fhead{display:flex;align-items:center;gap:4px;min-width:0;margin:0 0 4px -4px}
+.ffold{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%;border:0;background:none;padding:3px 5px;color:var(--ink-3);
+  font:inherit;cursor:pointer;border-radius:6px;text-align:left}
 .ffold:hover{color:var(--ink);background:var(--wash)}
 .ffold:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.ffold .tri{display:inline-block;font-size:11px;transition:transform .12s}
+.ffold .tri{flex:none;display:inline-block;font-size:11px;transition:transform .12s}
 .ffold[aria-expanded="true"] .tri{transform:rotate(90deg)}
-.ffold .fsum{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ffold.folded{display:flex;width:100%;margin:0 0 0 -5px;color:var(--ink)}
+.ffold .fsum{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ffold .fsum.unnamed{font-weight:400;color:var(--ink-3)}
+.fname{flex:1 1 auto;min-width:0;border:0;border-bottom:1px dashed transparent;background:none;padding:2px 2px;font:inherit;font-weight:600;color:var(--ink)}
+.fname::placeholder{font-weight:400;color:var(--ink-3);opacity:0;transition:opacity .12s}
+.figcard:hover .fname::placeholder,.fname:focus::placeholder{opacity:1}
+.fname:hover,.fname:focus{border-bottom-color:var(--rule);outline:none}
 .figcard.folded .cbody{padding-top:5px}
 /* a table's own status (see figMeta in js/grid/sheet.js): "status" until one is chosen */
 .stat.none{color:var(--ink-3)}

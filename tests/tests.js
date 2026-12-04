@@ -386,6 +386,15 @@ const tests = {
     assert(card().getBoundingClientRect().height < h0 - 40, "the card is down to one line");
     card().querySelector(".ffold").click(); await frames();
     eq([t().fold, !!card().querySelector(".ftable")], [undefined, true], "opened again");
+    // A name beside ▾: folded, the card shows just that, on one line no wider than the card.
+    const w0 = card().getBoundingClientRect().width, nm = card().querySelector(".fname");
+    nm.value = "Pascal3D+ results " + "with a very long explanation ".repeat(12); nm.dispatchEvent(new W.Event("input", { bubbles: true }));
+    eq(t().name.startsWith("Pascal3D+ results"), true, "the name is kept with the table");
+    card().querySelector(".ffold").click(); await frames();
+    eq(card().querySelector(".fsum").textContent, t().name, "folded: only the name shows");
+    assert(Math.abs(card().getBoundingClientRect().width - w0) < 2, "a long name does not make the card wider");
+    card().querySelector(".ffold").click(); await frames();
+    eq(card().querySelector(".fname").value, t().name, "opened: the name is in its field");
   },
   "a table gets a status and a comment, and still is not counted as a claim": async () => {
     await fresh();
@@ -706,7 +715,10 @@ async function run() {
   let pass = 0, fail = 0;
   // A test that reloads the app and fails leaves no app behind, so later tests reload it first.
   const ensureApp = async () => { if (!ac || !W.__ac) await loadApp(); };
+  // ?only=<words>: just the tests whose name holds them.
+  const only = new URLSearchParams(location.search).get("only");
   for (const [name, fn] of Object.entries(tests)) {
+    if (only && !name.includes(only)) continue;
     const li = document.createElement("li"); li.textContent = name + " …"; out.append(li); progress("start: " + name);
     try { await ensureApp(); await fn(); li.textContent = "✓ " + name; li.className = "pass"; pass++; }
     catch (e) { li.textContent = "✗ " + name + " — " + e.message; li.className = "fail"; fail++; console.error(name, e); }

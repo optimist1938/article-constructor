@@ -12,7 +12,7 @@
 // "Chart" under the table (on hover) draws the table as a chart instead (see chart.js); "Table" under the chart goes back.
 
 import { h } from "../ui/dom.js";
-import { store, act, changed } from "../state/store.js";
+import { store, act, changed, snapshot } from "../state/store.js";
 import { uid, secById, figNo } from "../state/model.js";
 import { richField, richOf, richPlain, esc } from "../ui/richtext.js";
 import { drawArrows } from "./arrows.js";
@@ -119,17 +119,30 @@ export function tableCard(sec, c, numButton, deleteCard, meta) {
   const caption = richField({ id: "fcap-" + c.id, cls: "fcap", html: richOf(c, "captionHtml", "caption"), placeholder: "Caption",
     label: `Caption of table ${n}`, snapKey: "fcap" + c.id,
     onchange: (html, txt) => { if (txt) { c.captionHtml = html; c.caption = txt; } else { delete c.captionHtml; delete c.caption; } changed(); } });
-  // ▸ folds the table away to one line (its caption, or its first row), ▾ opens it again. Kept with the map (`fold`).
-  const sum = (c.caption || c.cells[0].map(x => x.replace(/<[^>]*>/g, "").trim()).filter(Boolean).join(" · ") || "Table") + ` (${rows - 1} × ${cols})`;
-  const fold = h("button", { class: "ffold", id: "ffold-" + c.id, "aria-expanded": String(!c.fold), "aria-label": `${c.fold ? "Show" : "Hide"} table ${n}`,
-      title: c.fold ? "Show the table" : "Hide the table",
-      onclick: () => { act(() => { if (c.fold) delete c.fold; else c.fold = true; }); requestAnimationFrame(() => document.getElementById("ffold-" + c.id)?.focus({ preventScroll: true })); } },
-    h("span", { class: "tri", "aria-hidden": "true" }, "▶"), c.fold && h("span", { class: "fsum" }, sum));
+  // The table's name, beside ▾: folded (▸), the table shows only its name. Kept with the map (`name`, `fold`).
+  const head = foldHead(c, `table ${n}`, `Table ${n} (${rows - 1} × ${cols})`, changed);
   return h("article", { class: "claim figcard" + (c.fold ? " folded" : ""), "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
     numButton(sec, c, "T" + n, `Table ${n}`),
-    h("div", { class: "cbody" }, fold, !c.fold && (c.view === "chart" ? chartPart(c, n) : wrap), !c.fold && caption, meta?.meta, meta?.box),
+    h("div", { class: "cbody" }, head, !c.fold && (c.view === "chart" ? chartPart(c, n) : wrap), !c.fold && caption, !c.fold && meta?.meta, !c.fold && meta?.box),
     h("button", { class: "tbtn x", "aria-label": "Delete table", title: "Delete table", onclick: () => deleteCard(c, "Table deleted") }, "×"));
+}
+
+// ▾ / ▸ and the name of a card that folds away. Open: ▾ and a field for the name. Folded: ▸ and the name (or `fallback`);
+// a click anywhere on it opens the card again. `save` keeps a typed name.
+export function foldHead(c, what, fallback, save) {
+  const toggle = () => { act(() => { if (c.fold) delete c.fold; else c.fold = true; }); requestAnimationFrame(() => document.getElementById("ffold-" + c.id)?.focus({ preventScroll: true })); };
+  const tri = h("span", { class: "tri", "aria-hidden": "true" }, "▶");
+  if (c.fold) return h("button", { class: "ffold folded", id: "ffold-" + c.id, "aria-expanded": "false", title: "Show the " + what.replace(/ \d+$/, ""), onclick: toggle },
+    tri, h("span", { class: "fsum" + (c.name ? "" : " unnamed") }, c.name || fallback));
+  const name = h("input", { class: "fname", id: "fname-" + c.id, type: "text", value: c.name || "", placeholder: "Name (shown when folded)",
+    "aria-label": `Name of ${what}`, spellcheck: "false",
+    onfocus: () => snapshot("fname-" + c.id),
+    oninput: () => { const v = name.value.trim(); if (v) c.name = v; else delete c.name; save(c); },
+    onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); name.blur(); } } });
+  return h("div", { class: "fhead" },
+    h("button", { class: "ffold", id: "ffold-" + c.id, "aria-expanded": "true", "aria-label": `Hide ${what}`, title: "Hide it, showing only its name", onclick: toggle }, tri),
+    name);
 }
 
 // Switch a table card between its cells and its chart; choose the kind of chart.
