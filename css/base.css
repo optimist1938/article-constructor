@@ -561,3 +561,6 @@ img.gone{min-height:48px;min-width:120px;background:repeating-linear-gradient(45
 .drawwait{display:grid;place-items:center;height:100%;color:var(--ink-3)}
 .drawdone{border:0;border-radius:8px;padding:0 16px;height:36px;background:var(--color-primary,#6965db);color:#fff;font-weight:600;font-size:14px;cursor:pointer}
 .drawdone:hover{filter:brightness(1.08)}
+
+/* Phones: drag handles let a swipe scroll; holding one picks it up (js/ui/touchhold.js). A mouse is not affected. */
+@media (pointer:coarse){.num,.cite,.fpic,.cimgpic{touch-action:manipulation}.num,.cite,.ritem,.fpic,.fpicwrap,.cimgpic{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.touch-held{outline:2px solid var(--accent);outline-offset:2px}}

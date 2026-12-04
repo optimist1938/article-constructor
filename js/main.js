@@ -15,6 +15,7 @@ import { mapParam, fetchMapText } from "./storage/url.js";
 import { packBlobs, unpackBlobs, sweepBlobs } from "./storage/blobs.js";
 import { els, buildShell, renderAll } from "./ui/render.js";
 import { secById } from "./state/model.js";
+import "./ui/touchhold.js";
 
 const EXAMPLE_URL = "examples/attention-is-all-you-need.json";
 let mapId = null;
