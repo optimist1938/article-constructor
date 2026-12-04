@@ -12,7 +12,7 @@ import { startDrag, dragState } from "./drag.js";
 import { drawArrows, watchClaims } from "./arrows.js";
 import { tableCard, addTable } from "./table.js";
 import { mediaCard, photoStrip, pickPhotos } from "./media.js";
-import { newDrawing } from "./draw.js";
+import { newDrawing, drawingPainted } from "./draw.js";
 import { deleteSection, addSubsection } from "../ui/panels.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
 
@@ -74,6 +74,7 @@ export function paintMain(focusClaim) {
       h("button", { class: "add fig", id: "add-fig", "aria-haspopup": "menu", title: "Add a table, a drawing or a photo",
         onclick: e => figMenu(e.currentTarget, sec) }, "+ Figure"))));
   watchClaims(claims);
+  drawingPainted();
   if (focusClaim) focusField(focusClaim);
 }
 
@@ -130,7 +131,7 @@ function figMenu(btn, sec) {
     h("span", {}, label), h("span", { class: "fighint" }, hint));
   const menu = h("div", { class: "figmenu", role: "menu", "aria-label": "Add a figure" },
     item("Table", "or paste cells from a spreadsheet", () => addTable(sec)),
-    item("Drawing", "or drop an .excalidraw file on the page", () => newDrawing(sec)),
+    item("Drawing", "or drop an .excalidraw file on the page", () => newDrawing(sec, () => paintMain())),
     item("Photo", "or drop or paste one anywhere", () => pickPhotos(sec)));
   document.body.append(menu);
   const r = btn.getBoundingClientRect();

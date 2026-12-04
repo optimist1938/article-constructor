@@ -18,7 +18,7 @@ import { richField, richOf } from "../ui/richtext.js";
 import { putBlob, blobUrl, urlNow } from "../storage/blobs.js";
 import { drawArrows } from "./arrows.js";
 import { dragAround, dropSpot, showSpot, hideSpot, placeCard, startDrag, dragState, photoOf } from "./drag.js";
-import { openDrawing, importDrawing, isDrawingFile } from "./draw.js";
+import { openDrawing, importDrawing, isDrawingFile, hasScene, editorOf } from "./draw.js";
 
 const MAX = 2000, THUMB = 800;
 
@@ -82,20 +82,22 @@ const capField = (c, what, n) => richField({ id: "fcap-" + c.id, cls: "fcap", ht
 export function mediaCard(sec, c, numButton, deleteCard, paint) {
   const n = figNo(store.S, c), what = c.fig === "draw" ? "Drawing" : "Photo";
   let pic;
-  if (c.fig === "draw") {
+  const pad = c.fig === "draw" && editorOf(c.id);
+  if (pad) pic = pad;
+  else if (c.fig === "draw") {
     pic = c.src
-      ? h("button", { class: "fpic draw", title: "Click: edit the drawing · Drag: move the card", "aria-label": `Edit drawing ${n}` },
+      ? h("button", { class: "fpic draw", title: "Click: edit the drawing here · Drag: move the card", "aria-label": `Edit drawing ${n}` },
           img(c.src, { alt: c.caption || `Drawing ${n}`, width: c.w, height: c.h }))
       : h("button", { class: "fpic draw empty", "aria-label": `Edit drawing ${n}` }, "Empty drawing: click to draw");
-    pic.addEventListener("click", () => { if (!dragState.justDragged) openDrawing(c); });
+    pic.addEventListener("click", () => { if (!dragState.justDragged) openDrawing(c, { paint }); });
   } else {
     pic = h("button", { class: "fpic", title: "Click: show it large · Drag: move it, or onto a claim to put it inside", "aria-label": `Show photo ${n} large` },
       img(c.thumb || c.src, { alt: c.caption || `Photo ${n}`, width: c.w, height: c.h }));
     pic.addEventListener("click", () => { if (!dragState.justDragged) lightbox(c, `Photo ${n}`); });
   }
-  pic.addEventListener("pointerdown", e => { if (!store.linkFor && e.button === 0) startDrag(e, sec, c, paint); });
+  if (!pad) pic.addEventListener("pointerdown", e => { if (!store.linkFor && e.button === 0) startDrag(e, sec, c, paint); });
   pic.querySelector("img")?.addEventListener("load", () => drawArrows(), { once: true });
-  return h("article", { class: "claim figcard media", "data-cid": c.id,
+  return h("article", { class: "claim figcard media" + (pad ? " editing" : ""), "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
     numButton(sec, c, "F" + n, `${what}, figure ${n}`),
     h("div", { class: "cbody" }, pic, capField(c, what.toLowerCase(), n)),
@@ -140,7 +142,7 @@ const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
 async function addFiles(files, sec, spot) {
   const into = spot?.into && sec.claims.find(x => x.id === spot.into);
   const photos = [], drawings = [];
-  for (const f of files) (isDrawingFile(f) ? drawings : photos).push(f);
+  for (const f of files) ((await hasScene(f)) ? drawings : photos).push(f);
   if (photos.length) toast(photos.length > 1 ? `Adding ${photos.length} photos…` : "Adding the photo…");
   const done = [];
   for (const f of photos) { try { done.push(await storePhoto(f)); } catch (e) { toast(`Could not read ${f.name || "that picture"}`); } }
@@ -166,7 +168,7 @@ let overBox = null;
 addEventListener("dragover", e => {
   if (!hasFiles(e)) return;
   const box = document.getElementById("claims"), sec = store.S && secById(store.S, store.sel);
-  if (!box || !sec || document.querySelector(".drawpad")) return;
+  if (!box || !sec || e.target.closest?.(".drawpad")) return;
   e.preventDefault(); e.dataTransfer.dropEffect = "copy";
   overBox = box;
   // Anywhere over the section counts; outside the grid it means "at the end".
@@ -177,7 +179,7 @@ addEventListener("drop", e => {
   if (!hasFiles(e)) return;
   const box = document.getElementById("claims"), sec = store.S && secById(store.S, store.sel);
   if (overBox) hideSpot(overBox); overBox = null;
-  if (!box || !sec || document.querySelector(".drawpad")) return;
+  if (!box || !sec || e.target.closest?.(".drawpad")) return;
   e.preventDefault();
   const files = pictures(e.dataTransfer.files);
   if (!files.length) { toast("Only pictures and Excalidraw drawings can be dropped here"); return; }
@@ -188,7 +190,7 @@ addEventListener("drop", e => {
 addEventListener("paste", e => {
   const files = pictures(e.clipboardData?.files);
   const sec = store.S && secById(store.S, store.sel);
-  if (!files.length || !sec || document.querySelector(".drawpad")) return;
+  if (!files.length || !sec || document.activeElement?.closest?.(".drawpad")) return;
   const card = document.activeElement?.closest?.(".claim");
   e.preventDefault(); e.stopPropagation();
   addFiles(files, sec, card && !card.matches(".figcard,.subblock") ? { into: card.dataset.cid } : null);

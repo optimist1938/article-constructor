@@ -130,7 +130,7 @@ function settings() {
 document.addEventListener("keydown", e => {
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
   if (!mod || (k !== "z" && k !== "y")) return;
-  const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+  const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable || t.closest?.(".drawpad"))) return;
   e.preventDefault();
   const ok = (k === "y" || e.shiftKey) ? redo() : undo();
   if (!ok) toast(k === "y" || e.shiftKey ? "Nothing to redo" : "Nothing to undo");

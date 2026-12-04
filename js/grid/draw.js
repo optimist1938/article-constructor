@@ -1,8 +1,8 @@
 // Drawings: a figure card with `fig: "draw"` holds an Excalidraw drawing. The card shows a picture of it (an SVG,
-// `src`); clicking the picture opens the drawing in Excalidraw over the page, and "Done" puts the new picture on the
-// card. The drawing itself is kept as Excalidraw's own file (`scene`), so it opens again exactly as it was and can be
+// `src`); clicking the picture opens Excalidraw right there in the card, and "Done" puts the new picture on the card. The drawing itself is kept as Excalidraw's own file (`scene`), so it opens again exactly as it was and can be
 // saved from Excalidraw's menu as an .excalidraw file. An .excalidraw file (or a .excalidraw.png / .excalidraw.svg)
-// dropped on the page, or opened from Excalidraw's menu, becomes a drawing too.
+// dropped on the page, or opened from Excalidraw's menu, becomes a drawing too, and so does a PNG or SVG exported from
+// Excalidraw with "Embed scene".
 //
 // Memory: Excalidraw (about 2 MB of code) loads only when a drawing is first opened or imported, never with the page,
 // and its editor is taken down when it closes; the cards only ever show the small SVG picture.
@@ -12,7 +12,7 @@
 
 import { h, toast } from "../ui/dom.js";
 import { act, store } from "../state/store.js";
-import { uid } from "../state/model.js";
+import { uid, allClaims } from "../state/model.js";
 import { putBlob, getBlob } from "../storage/blobs.js";
 import { placeCard } from "./drag.js";
 
@@ -57,10 +57,11 @@ async function store2(Ex, elements, appState, files) {
 }
 
 // A new, empty drawing card at the end of `sec`, opened at once.
-export function newDrawing(sec) {
+export async function newDrawing(sec, paint) {
+  if (open) await finish(open);
   const c = { id: uid("d"), fig: "draw", from: [], evidence: [], row: sec.claims.length ? sec.claims.at(-1).row + 1 : 0 };
   act(() => sec.claims.push(c));
-  openDrawing(c, { fresh: true });
+  openDrawing(c, { fresh: true, paint });
 }
 
 // An Excalidraw file (from a drop) -> a drawing card at `spot` in `sec`.
@@ -76,56 +77,84 @@ export async function importDrawing(file, sec, spot) {
 }
 export const isDrawingFile = f => /\.excalidraw(\.json|\.png|\.svg)?$/i.test(f.name) || f.type === "application/vnd.excalidraw+json";
 
-// Open a drawing card's drawing in Excalidraw over the page. `fresh`: a new card, removed again if left empty.
+// Edit a drawing card's drawing right in its card: the card widens to the full width of the section and holds
+// Excalidraw, with its toolbar; "Done" (or Ctrl/Cmd+Enter) puts the new picture on the card. One drawing is open at a
+// time: opening another, leaving the section or deleting the card saves and closes the open one first.
+// `fresh`: a new card, removed again if left empty. `paint`: redraws the section.
 let open = null;
-export async function openDrawing(c, { fresh = false } = {}) {
-  if (open) return;
-  const pad = h("div", { class: "drawpad", role: "dialog", "aria-label": "Drawing" }, h("div", { class: "drawwait" }, "Opening the drawing editor…"));
-  document.body.append(pad); document.body.classList.add("drawing");
-  open = { pad };
+// The editor of card `id`, if it is the one open: the card shows it in place of its picture (see media.js).
+export const editorOf = id => (open && open.cid === id ? open.pad : null);
+// After the section is redrawn: an editor no longer on the page (another section, the card deleted) is saved and closed.
+export function drawingPainted() { if (open && !open.pad.isConnected) finish(open); }
+
+export async function openDrawing(c, { fresh = false, paint } = {}) {
+  if (open) { if (open.cid === c.id) return; await finish(open); }
+  const pad = h("div", { class: "drawpad", role: "group", "aria-label": "Drawing editor" }, h("div", { class: "drawwait" }, "Opening the drawing editor…"));
+  const me = open = { cid: c.id, pad, paint, fresh, api: null, root: null, before: "" };
+  paint?.();
+  requestAnimationFrame(() => pad.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   let lib;
   try { lib = await loadExcalidraw(); }
-  catch (e) { close(); toast("The drawing editor could not load. Check the connection and try again."); return; }
-  const { React, Dom, Ex } = lib;
-  let initial = null, before = "";
+  catch (e) { close(me); toast("The drawing editor could not load. Check the connection and try again."); return; }
+  if (open !== me) return;
+  const { React, Dom, Ex } = me.lib = lib;
+  let initial = null;
   if (c.scene) {
     const b = await getBlob(c.scene);
-    if (b) { initial = await Ex.loadFromBlob(b, null, null).catch(() => null); before = b ? await b.text() : ""; }
+    if (b) { me.before = await b.text(); initial = await Ex.loadFromBlob(b, null, null).catch(() => null); }
   }
-  let api = null, busy = false;
-  const done = async () => {
-    if (busy || !api) return; busy = true;
-    const els = api.getSceneElements(), st = api.getAppState(), files = api.getFiles();
-    const sec = store.S.sections.find(x => x.claims.includes(c));
-    if (!els.length) {
-      if (sec && (fresh || !c.scene)) act(() => sec.claims.splice(sec.claims.indexOf(c), 1));
-      else if (sec && c.scene) toast("The drawing is empty; the card keeps its last picture. Delete the card with ×.");
-      return close();
-    }
-    const json = Ex.serializeAsJSON(els, st, files, "local");
-    if (json !== before) {
-      const f = await store2(Ex, els, st, files);
-      if (sec) act(() => Object.assign(c, f));
-    }
-    close();
-  };
-  function close() {
-    open?.root?.unmount();
-    open?.pad.remove(); document.body.classList.remove("drawing");
-    removeEventListener("keydown", esc, true);
-    open = null;
-  }
+  if (open !== me) return;
   // Escape belongs to Excalidraw (it deselects); Done, or Ctrl/Cmd+Enter, closes.
-  const esc = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); done(); } };
-  addEventListener("keydown", esc, true);
+  pad.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); finish(me); } }, true);
   pad.replaceChildren();
-  open.root = Dom.createRoot(pad);
-  open.root.render(React.createElement(Ex.Excalidraw, {
-    excalidrawAPI: a => { api = a; },
+  me.root = Dom.createRoot(pad);
+  me.root.render(React.createElement(Ex.Excalidraw, {
+    excalidrawAPI: a => { me.api = a; },
     initialData: initial ? { elements: initial.elements, appState: { ...initial.appState, collaborators: new Map() }, files: initial.files, scrollToContent: true } : null,
     theme: dark() ? "dark" : "light",
     autoFocus: true,
     UIOptions: { canvasActions: { saveToActiveFile: false, toggleTheme: false } },
-    renderTopRightUI: () => React.createElement("button", { className: "drawdone", onClick: done, title: "Back to the map (Ctrl+Enter)" }, "Done"),
+    renderTopRightUI: () => React.createElement("button", { className: "drawdone", onClick: () => finish(me), title: "Put the drawing on the card (Ctrl+Enter)" }, "Done"),
   }));
+}
+
+// Excalidraw works out where the pointer is from where its box was; the page scrolling moves the box.
+let tick = 0;
+addEventListener("scroll", () => { if (open?.api && !tick) tick = requestAnimationFrame(() => { tick = 0; open?.api?.refresh(); }); }, { capture: true, passive: true });
+
+function close(me) {
+  try { me.root?.unmount(); } catch (e) {}
+  me.root = null; me.api = null; me.pad.remove();
+  if (open === me) open = null;
+}
+// Save the drawing to its card and take the editor down (its memory goes with it).
+function finish(me) {
+  if (me.closing) return me.closing;
+  return me.closing = (async () => {
+    const api = me.api, Ex = me.lib?.Ex;
+    const els = api ? api.getSceneElements() : null, st = api?.getAppState(), files = api?.getFiles();
+    close(me);
+    const c = allClaims(store.S).find(x => x.id === me.cid), sec = c && store.S.sections.find(x => x.claims.includes(c));
+    if (c && sec && els) {
+      if (!els.length) {
+        if (me.fresh || !c.scene) act(() => sec.claims.splice(sec.claims.indexOf(c), 1));
+        else toast("The drawing is empty; the card keeps its last picture. Delete the card with ×.");
+      } else {
+        const json = Ex.serializeAsJSON(els, st, files, "local");
+        if (json !== me.before) { const f = await store2(Ex, els, st, files); act(() => Object.assign(c, f)); return; }
+      }
+    }
+    me.paint?.();
+  })();
+}
+
+// A picture that carries an Excalidraw drawing inside it (exported with "Embed scene"), or an .excalidraw file.
+const SCENE = "application/vnd.excalidraw+json";
+export async function hasScene(f) {
+  if (isDrawingFile(f)) return true;
+  try {
+    if (f.type === "image/svg+xml") return (await f.text()).includes("payload-type:" + SCENE);
+    if (f.type === "image/png" && f.size < 4e7) return new TextDecoder("latin1").decode(await f.arrayBuffer()).includes(SCENE);
+  } catch (e) {}
+  return false;
 }
