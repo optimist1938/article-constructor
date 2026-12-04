@@ -149,7 +149,7 @@ const tests = {
   },
   "subsections: add one, drag one in and out": async () => {
     await fresh();
-    D.querySelector('.ritem[data-sid="s1"] .radd').click(); await frames();
+    $('button.ibtn[title="Add a subsection"]').click(); await frames();
     const kid = S().sections[1];
     eq([kid.kind, kid.sub], ["main", true], "a subsection is added under §1");
     eq(D.querySelector(`.ritem[data-sid="${kid.id}"] .rlab`).textContent, "1.1", "numbered 1.1");
@@ -166,6 +166,18 @@ const tests = {
     D.querySelector('.ritem[data-sid="s1"] .rdel').click(); await frames();
     eq([...D.querySelectorAll(".ritem[data-sid] .rlab")].map(x => x.textContent), ["1", "2"], "its subsection became §1");
   },
+  "+ on a row of the list: a section right after it, named there, and the page stays put": async () => {
+    await fresh();
+    const y = W.scrollY;
+    $('.ritem[data-sid="s1"] .radd').click(); await frames();
+    const sec = S().sections[1];
+    eq([S().sections.length, sec.kind, !!sec.sub], [3, "main", false], "a section is added right after §1");
+    const inp = $(".rname-in");
+    assert(inp && W.document.activeElement === inp, "its name is being typed in the list");
+    inp.value = "Second"; inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await frames();
+    eq(S().sections[1].title, "Second", "the name is saved");
+    eq(W.scrollY, y, "the page did not move");
+  },
   "delete a section from the list, at once, and undo": async () => {
     await fresh();
     D.querySelector('.ritem[data-sid="s2"] .rdel').click(); await frames();
@@ -175,8 +187,9 @@ const tests = {
   },
   "a section shows its subsections as blocks: arrows, open, and they go with the subsection": async () => {
     await fresh();
-    $('.ritem[data-sid="s1"] .radd').click(); await frames();
+    $('button.ibtn[title="Add a subsection"]').click(); await frames();
     const kid = S().sections[1];
+    await tick(500);   // fresh() clicked §1 in the list: a second click on it so soon would be a double-click (rename)
     $('.ritem[data-sid="s1"]').click(); await tick(500); await frames();
     const block = $(".claim.subblock");
     assert(block, "§1 shows a block for its subsection");

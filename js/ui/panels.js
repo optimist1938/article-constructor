@@ -62,18 +62,31 @@ export function paintDial() {
 }
 
 // ---------- rail: the list of sections ----------
-// A new section goes right after the open one (after its subsections, too) when that one is of the same kind;
+// A new section is opened without moving the page, and its name is typed right there in the list.
+// `insert(S, sec)` puts it in its place.
+function newSection(kind, insert) {
+  const id = uid(kind[0]);
+  keepPlace();
+  act(() => { const sec = { id, kind, title: "New section", purpose: "", claims: [] }; insert(store.S, sec); store.sel = id; store.gapScope = "sec"; });
+  requestAnimationFrame(() => { const sec = secById(store.S, id); if (sec) renameInRail(sec); });
+}
+// "+ add" under a heading: right after the open section (after its subsections, too) when that one is of the same kind;
 // otherwise at the end of its kind.
 function addSection(kind) {
-  const id = uid(kind[0]);
-  act(() => {
-    const S = store.S, cur = secById(S, store.sel);
+  newSection(kind, (S, sec) => {
+    const cur = secById(S, store.sel);
     const top = cur && cur.kind === kind ? parentOf(S, cur) || cur : null, last = top && (kidsOf(S, top).at(-1) || top);
-    const sec = { id, kind, title: "New section", purpose: "", claims: [] };
     if (last) S.sections.splice(S.sections.indexOf(last) + 1, 0, sec); else S.sections.push(sec);
-    store.sel = id; store.gapScope = "sec";
   });
-  requestAnimationFrame(() => { const t = document.getElementById("stitle-" + id); t?.focus(); t?.select(); });
+}
+// "+" on a row of the list: a section right after that one, at the same level (after its subsections, too).
+function addAfter(after) {
+  newSection(after.kind, (S, sec) => {
+    const a = secById(S, after.id) || after;
+    if (parentOf(S, a)) { sec.sub = true; S.sections.splice(S.sections.indexOf(a) + 1, 0, sec); return; }
+    const last = kidsOf(S, a).at(-1) || a;
+    S.sections.splice(S.sections.indexOf(last) + 1, 0, sec);
+  });
 }
 const mini = list => { const c = counts(list), n = own(list).length || 1; return h("span", { class: "mini" }, ...STATUS.map(k => h("span", { style: `width:${c[k] / n * 100}%;background:var(--${k})` }))); };
 // Drag a section in the list to move it. Its number follows its new place; dropped under another heading
@@ -158,17 +171,17 @@ export function moveSection(sec, kind, before, sub) {
 // Double-click (or double-tap) a section's name in the list to rename it there. The first click selects the section and
 // repaints the list, so the second click lands on a new element: the pair is recognised by section and time instead.
 let lastTap = { id: null, t: 0 };
-// Timed by when each click happened (e.timeStamp), not when it is handled: the first click repaints the page, which can
-// take longer than a double-click.
 // Open a section from the list and leave the page where it is, the list too. A shorter section would make the page
 // shorter, which pulls the view up and pushes the (sticky) list up with it, so the section's column keeps at least the
 // height that reaches the bottom of the view and of the list.
-function openFromRail(sec) {
+function keepPlace() {
   const m = els.main, left = els.rail.closest(".left") || els.rail;
   const bottom = Math.max(innerHeight, left.getBoundingClientRect().bottom) - m.getBoundingClientRect().top;
   m.style.minHeight = Math.ceil(bottom) + "px";
-  select(sec.id, null, false);
 }
+function openFromRail(sec) { keepPlace(); select(sec.id, null, false); }
+// Timed by when each click happened (e.timeStamp), not when it is handled: the first click repaints the page, which can
+// take longer than a double-click.
 function secondTap(sec, e) {
   const now = e.timeStamp, again = lastTap.id === sec.id && now - lastTap.t < 450;
   lastTap = again ? { id: null, t: 0 } : { id: sec.id, t: now };
@@ -197,7 +210,7 @@ function renameInRail(sec) {
     if (e.key === " ") { e.preventDefault(); inp.setRangeText(" ", inp.selectionStart, inp.selectionEnd, "end"); }
   });
   inp.addEventListener("blur", () => finish(true));
-  name.replaceWith(inp); inp.focus(); inp.select();
+  name.replaceWith(inp); inp.focus({ preventScroll: true }); inp.select();
 }
 export function paintRail() {
   const S = store.S;
@@ -207,8 +220,8 @@ export function paintRail() {
       h("button", { class: "ritem" + (parentOf(S, sec) ? " sub" : ""), "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Double-click to rename · drag to move",
           onclick: e => { if (e.currentTarget.querySelector(".rname-in")) return; if (secondTap(sec, e)) return renameInRail(sec); store.gapScope = "sec"; openFromRail(sec); }, onpointerdown: e => railDrag(e, sec) },
         h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" + ((sec.note || "").trim() ? " noted" : ""), title: (sec.note || "").trim() ? "Structure comment: " + sec.note : null }, sec.title || "Untitled"), mini(sec.claims),
-        parentOf(S, sec) ? h("span", {}) : h("span", { class: "radd", role: "button", "aria-label": "Add a subsection", title: "Add a subsection",
-          onclick: e => { e.stopPropagation(); addSubsection(sec); } }, "+"),
+        h("span", { class: "radd", role: "button", "aria-label": "Add a section after this one", title: "Add a section after this one",
+          onclick: e => { e.stopPropagation(); addAfter(sec); } }, "+"),
         h("span", { class: "rdel", role: "button", "aria-label": "Delete this section", title: "Delete this section",
           onclick: e => { e.stopPropagation(); deleteSection(sec); } }, "×")))]);
   const gen = h("button", { class: "ritem gen", "aria-current": String(store.gapScope === "all"), title: "All shaky, missing and open claims of the paper",
