@@ -82,7 +82,8 @@ button{cursor:pointer}
 .ritem[aria-current="true"]{background:var(--ink);color:var(--paper)}
 .ritem[aria-current="true"] .rlab{color:var(--paper)}
 .rlab{font-family:var(--mono);font-size:12px;color:var(--ink-3)}
-.rname{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* A long section name takes a second line; only past two lines is it cut short with "…". */
+.rname{font-size:13.5px;line-height:1.25;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .mini{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--wash)}
 .mini span{height:100%}
 /* a subsection's block in its parent section */
