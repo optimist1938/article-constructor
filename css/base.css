@@ -110,6 +110,14 @@ button{cursor:pointer}
 .purposebox:hover>.from.more,.purposebox:focus-within>.from.more{opacity:1}
 .purposebox>.comment{margin-top:6px}
 .rname.noted{text-decoration:underline dotted var(--accent);text-decoration-thickness:1.5px;text-underline-offset:3px}
+/* a section marked unsure: tinted in the shaky colour, here and in the list */
+.sheet.doubt{background:color-mix(in srgb, var(--shaky) 8%, var(--sheet));border-color:var(--shaky);box-shadow:inset 5px 0 0 var(--shaky)}
+.sheet.doubt .purposebox>.comment{border-color:var(--shaky);background:color-mix(in srgb, var(--shaky) 12%, var(--sheet))}
+.ibtn.doubt{color:var(--shaky);border-color:color-mix(in srgb, var(--shaky) 55%, var(--rule))}
+.ibtn.doubt.on{background:var(--shaky);color:#fff;border-color:var(--shaky)}
+.ritem.doubt{background:color-mix(in srgb, var(--shaky) 16%, transparent);box-shadow:inset 3px 0 0 var(--shaky)}
+.ritem.doubt .rlab{color:var(--shaky)}
+.ritem.doubt[aria-current="true"]{background:var(--ink);box-shadow:inset 5px 0 0 var(--shaky)}
 .mention.secref{cursor:pointer}
 .mention.secref.gone{text-decoration:line-through;cursor:default}
 .purposebox label{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}

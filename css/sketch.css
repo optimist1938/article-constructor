@@ -21,10 +21,12 @@
 [data-skin="sketch"] .thesis{font-size:18px}
 [data-skin="sketch"] .dial,[data-skin="sketch"] .rail,[data-skin="sketch"] .queue,[data-skin="sketch"] .sheet{border:2px solid var(--ink);border-radius:var(--hand)}
 [data-skin="sketch"] .sheet{box-shadow:3px 4px 0 color-mix(in srgb, var(--ink) 12%, transparent)}
+[data-skin="sketch"] .sheet.doubt{border-color:var(--shaky);box-shadow:inset 5px 0 0 var(--shaky),3px 4px 0 color-mix(in srgb, var(--shaky) 25%, transparent)}
 [data-skin="sketch"] .bar{border:2px solid var(--ink);border-radius:var(--hand);height:14px}
 [data-skin="sketch"] .mini{border:1.5px solid var(--ink);height:8px}
 [data-skin="sketch"] .ritem{border-radius:var(--hand2)}
 [data-skin="sketch"] .ritem[aria-current="true"]{background:var(--wash);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+[data-skin="sketch"] .ritem.doubt[aria-current="true"]{background:color-mix(in srgb, var(--shaky) 18%, var(--sheet));box-shadow:inset 0 0 0 2px var(--shaky)}
 [data-skin="sketch"] .ritem[aria-current="true"] .rlab{color:var(--ink)}
 [data-skin="sketch"] .rname{font-size:15.5px}
 [data-skin="sketch"] .slab{font-weight:700}

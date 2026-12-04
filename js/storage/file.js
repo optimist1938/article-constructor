@@ -44,6 +44,7 @@ export function outlineText(S) {
     for (const sec of secs) {
       out.push(`### ${labelOf(S, sec)}. ${sec.title}`);
       if (sec.purpose) out.push(`_Point:_ ${richMd(richOf(sec, "purposeHtml", "purpose"))}`);
+      if (sec.doubt) out.push("_Unsure about this section._");
       if (sec.note) out.push(`_Structure comment:_ ${sec.note}`);
       for (const c of sec.claims) {
         if (c.link) continue;   // a subsection block: the subsection follows as its own heading

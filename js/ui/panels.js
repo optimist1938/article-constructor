@@ -188,6 +188,11 @@ function secondTap(sec, e) {
   return again;
 }
 // The name turns into a text field. Enter or leaving it saves; Escape cancels.
+// Hover a section's name in the list: its comment, and whether you marked it unsure.
+function railTip(sec) {
+  const note = (sec.note || "").trim();
+  return sec.doubt ? "Unsure" + (note ? ": " + note : "") : note ? "Structure comment: " + note : null;
+}
 function renameInRail(sec) {
   const name = els.rail.querySelector(`.ritem[data-sid="${CSS.escape(sec.id)}"] .rname`);
   if (!name) return;
@@ -217,9 +222,9 @@ export function paintRail() {
   const groups = Object.keys(KINDS).map(kind => [
     h("div", { class: "railgrp", "data-kind": kind }, KINDS[kind], h("button", { onclick: () => addSection(kind), "aria-label": "Add a section to " + KINDS[kind] }, "+ add")),
     ...S.sections.filter(x => x.kind === kind).map(sec =>
-      h("button", { class: "ritem" + (parentOf(S, sec) ? " sub" : ""), "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Double-click to rename · drag to move",
+      h("button", { class: "ritem" + (parentOf(S, sec) ? " sub" : "") + (sec.doubt ? " doubt" : ""), "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Double-click to rename · drag to move",
           onclick: e => { if (e.currentTarget.querySelector(".rname-in")) return; if (secondTap(sec, e)) return renameInRail(sec); store.gapScope = "sec"; openFromRail(sec); }, onpointerdown: e => railDrag(e, sec) },
-        h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" + ((sec.note || "").trim() ? " noted" : ""), title: (sec.note || "").trim() ? "Structure comment: " + sec.note : null }, sec.title || "Untitled"), mini(sec.claims),
+        h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" + ((sec.note || "").trim() ? " noted" : ""), title: railTip(sec) }, sec.title || "Untitled"), mini(sec.claims),
         h("span", { class: "radd", role: "button", "aria-label": "Add a section after this one", title: "Add a section after this one",
           onclick: e => { e.stopPropagation(); addAfter(sec); } }, "+"),
         h("span", { class: "rdel", role: "button", "aria-label": "Delete this section", title: "Delete this section",
@@ -246,12 +251,12 @@ export function paintQueue() {
     h("button", { "aria-pressed": String(!all), onclick: () => { store.gapScope = "sec"; paintScope(); } }, "This section"),
     h("button", { "aria-pressed": String(all), onclick: () => { store.gapScope = "all"; paintScope(); } }, `All · ${tot.missing + tot.shaky + tot.question}`));
   // Comments after the gaps: first those on the structure (a section's comment), then those on claims of any status.
-  const onStructure = secs.filter(sec => (sec.note || "").trim());
+  const onStructure = secs.filter(sec => (sec.note || "").trim() || sec.doubt);
   const commented = secs.flatMap(sec => own(sec.claims).map((c, i) => ({ sec, c, n: i + 1 })).filter(x => (x.c.note || "").trim()));
   const comments = commented.length + onStructure.length ? [h("div", { class: "qgrp cmts" }, `Comments · ${commented.length + onStructure.length}`),
     ...onStructure.map(sec => h("button", { class: "qitem", onclick: () => { store.gapScope = "sec"; select(sec.id); } },
       h("span", { class: "rlab" }, labelOf(S, sec)),
-      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + sec.note), "Structure · " + (sec.title || "Untitled")))),
+      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + ((sec.note || "").trim() || "Marked unsure")), (sec.doubt ? "Unsure · " : "Structure · ") + (sec.title || "Untitled")))),
     ...commented.map(({ sec, c, n }) => h("button", { class: "qitem", onclick: () => select(sec.id, c.id) },
       h("span", { class: "rlab" }, all ? labelOf(S, sec) : n),
       h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + c.note), c.text || "(empty claim)")))] : [];

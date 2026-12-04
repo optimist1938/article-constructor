@@ -178,6 +178,15 @@ const tests = {
     eq(S().sections[1].title, "Second", "the name is saved");
     eq(W.scrollY, y, "the page did not move");
   },
+  "mark a section unsure: tinted, its comment opens, and it can be settled again": async () => {
+    await fresh();
+    $("button.ibtn.doubt").click(); await frames();
+    eq(S().sections[0].doubt, true, "§1 is marked unsure");
+    assert($(".sheet.doubt") && $('.ritem.doubt[data-sid="s1"]'), "the section and its row in the list are tinted");
+    eq(W.document.activeElement && W.document.activeElement.id, "scm-s1", "its comment is open to say why");
+    $("button.ibtn.doubt").click(); await frames();
+    eq([!!S().sections[0].doubt, !!$(".sheet.doubt")], [false, false], "clicked again, it is settled");
+  },
   "delete a section from the list, at once, and undo": async () => {
     await fresh();
     D.querySelector('.ritem[data-sid="s2"] .rdel').click(); await frames();

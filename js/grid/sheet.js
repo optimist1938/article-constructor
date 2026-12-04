@@ -32,7 +32,7 @@ export function paintMain(focusClaim) {
 
   // A comment on the structure: should this be a section of its own, merged, moved? Same bubble as a claim's comment.
   const structure = commentBox(sec, { id: "scm-" + sec.id, label: "Comment on the structure",
-    placeholder: "Question the structure: should this be its own section, merged, moved? @ mentions a section or a paper",
+    placeholder: sec.doubt ? "Why are you unsure about this section? @ mentions a section or a paper" : "Question the structure: should this be its own section, merged, moved? @ mentions a section or a paper",
     title: "Comment on the structure: should this be a section of its own, merged, moved? (@ mentions a section or a paper)",
     after: () => { paintRail(); paintQueue(); }, sections: "first" });
 
@@ -54,7 +54,7 @@ export function paintMain(focusClaim) {
     `${target.link ? labelOf(S, secById(S, target.link) || sec) : target.fig ? figLabel(S, target) : claimNo(sec, target)} follows from… click the number it rests on`,
     h("button", { onclick: () => { store.linkFor = null; paintMain(); } }, "Done"));
   const hint = sec.claims.length > 1 && !store.linkFor && h("div", { class: "hint" }, "Click a number to draw arrows into it from the claims it rests on. Drag a number to move the card: beside another card, or onto its own line. Drop photos anywhere, or onto a claim.");
-  els.main.replaceChildren(h("section", { class: "sheet", "aria-label": sec.title || "Section" },
+  els.main.replaceChildren(h("section", { class: "sheet" + (sec.doubt ? " doubt" : ""), "aria-label": sec.title || "Section" },
     h("div", { class: "shead" },
       h("div", { class: "slab", "aria-hidden": "true" }, sec.kind === "main" ? "§" + labelOf(S, sec) : labelOf(S, sec)),
       title,
@@ -62,6 +62,9 @@ export function paintMain(focusClaim) {
         h("button", { class: "ibtn", onclick: () => move(-1), "aria-label": "Move section up" }, "↑"),
         h("button", { class: "ibtn", onclick: () => move(1), "aria-label": "Move section down" }, "↓"),
         h("button", { class: "ibtn", title: "Add a subsection", onclick: () => addSubsection(parentOf(S, sec) || sec) }, "+ Subsection"),
+        h("button", { class: "ibtn doubt" + (sec.doubt ? " on" : ""), "aria-pressed": String(!!sec.doubt),
+          title: sec.doubt ? "You marked this section as unsure; click when it is settled" : "Mark the whole section as unsure, with a comment saying why",
+          onclick: () => toggleDoubt(sec) }, sec.doubt ? "Unsure ✓" : "? Unsure"),
         h("button", { class: "ibtn danger", onclick: () => deleteSection(sec) }, "Delete"))),
     h("div", { class: "purposebox" }, h("label", { onclick: () => purpose.focus() }, "Point"), purpose, structure.add, structure.box),
     linkbar, claims, hint,
@@ -184,6 +187,17 @@ function linkCard(sec, c) {
 // can call it by in later mentions. Stored as text with "@<name>" plus `noteRefs`, one { src, at, meta?, label?, color? }
 // per mention, `at` being the name; a section is { src: "sec:<id>", at }.
 // `o` is the claim or section; `after` repaints what lists the comment.
+// "Unsure": the whole section is marked as one you are not sure about (`doubt: true`). It is tinted, here and in the list
+// on the left, and its comment opens so you can say why; the comment shows under the Point, on hover in the list and in
+// the Gaps list. Clicking again marks it settled (the comment stays until you delete it).
+function toggleDoubt(sec) {
+  const on = !sec.doubt;
+  act(() => { if (on) sec.doubt = true; else delete sec.doubt; });
+  if (on) requestAnimationFrame(() => {
+    const add = els.main.querySelector(".purposebox>.cadd");
+    if (add && !add.hidden) add.click(); else document.getElementById("scm-" + sec.id)?.focus();
+  });
+}
 function commentBox(o, { id, label, placeholder, title, after, sections = true }) {
   const has = () => !!(o.note || "").trim();
   const field = h("div", { id, class: "cfield", contenteditable: "true", role: "textbox", "aria-multiline": "true",
