@@ -345,6 +345,48 @@ const tests = {
     // Nothing of the drawing editor is loaded until a drawing is opened.
     assert(!W.performance.getEntriesByType("resource").some(e => /excalidraw/i.test(e.name)), "the drawing editor is not loaded with the page");
   },
+  "photos in a claim: larger, resized by the corner grip (the card grows), reordered by dragging": async () => {
+    await fresh();
+    const pic = async (w, hh, color) => {
+      const cv = D.createElement("canvas"); cv.width = w; cv.height = hh; const g = cv.getContext("2d"); g.fillStyle = color; g.fillRect(0, 0, w, hh);
+      return new W.File([await new Promise(ok => cv.toBlob(ok, "image/png"))], color + ".png", { type: "image/png" });
+    };
+    const files = [await pic(600, 400, "red"), await pic(500, 500, "blue")];
+    $('.claim[data-cid="b"]').scrollIntoView({ block: "center" }); await frames();
+    const p = center($('.claim[data-cid="b"]')), dt = new W.DataTransfer(); files.forEach(f => dt.items.add(f));
+    for (const t of ["dragover", "drop"]) D.elementFromPoint(p.x, p.y).dispatchEvent(new W.DragEvent(t, { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, dataTransfer: dt }));
+    for (let i = 0; i < 200 && !(claim("b").images?.length === 2); i++) await tick(20);
+    await frames();
+    const imgs = () => $$('.claim[data-cid="b"] .cimg img');
+    eq(imgs().map(x => Math.round(x.getBoundingClientRect().width)), [300, 300], "shown 300 px wide, not as small thumbnails");
+    // The grip: 120 px wider, and the card grows with it.
+    const card = $('.claim[data-cid="b"]'), h0 = card.getBoundingClientRect().height;
+    const grip = $('.claim[data-cid="b"] .cimg .pgrip'), g = center(grip);
+    await drag(grip, () => ({ x: g.x + 120, y: g.y }));
+    eq(claim("b").images[0].dw, 420, "dragging the grip 120 px to the right: 420 px wide, kept with the photo");
+    eq(Math.round(imgs()[0].getBoundingClientRect().width), 420, "and drawn that wide");
+    assert($('.claim[data-cid="b"]').getBoundingClientRect().height > h0 + 50, "the card grew with the photo");
+    assert(!$(".lightbox"), "resizing does not open the large view");
+    $('.claim[data-cid="b"] .cimg .pgrip').dispatchEvent(new W.MouseEvent("dblclick", { bubbles: true })); await frames();
+    assert(!("dw" in claim("b").images[0]), "a double-click gives it back its usual size");
+    // Drag the second photo before the first.
+    const first = claim("b").images[0].src;
+    await drag($$('.claim[data-cid="b"] .cimgpic')[1], () => { const r = $$('.claim[data-cid="b"] .cimg')[0].getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; });
+    eq([claim("b").images.length, claim("b").images[1].src], [2, first], "dragged before the first: the two swap places, both still in claim B");
+    eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
+  },
+  "tables fold away under ▸ and open again": async () => {
+    await fresh();
+    $("#add-fig").click(); await frames();
+    $(".figmenu .figitem").click(); await frames(); await frames();
+    const t = () => S().sections[0].claims.find(c => c.fig === "table"), card = () => $(`.claim[data-cid="${t().id}"]`);
+    const h0 = card().getBoundingClientRect().height;
+    card().querySelector(".ffold").click(); await frames();
+    eq([t().fold, !!card().querySelector(".ftable"), card().querySelector(".ffold").getAttribute("aria-expanded")], [true, false, "false"], "folded: the cells are hidden");
+    assert(card().getBoundingClientRect().height < h0 - 40, "the card is down to one line");
+    card().querySelector(".ffold").click(); await frames();
+    eq([t().fold, !!card().querySelector(".ftable")], [undefined, true], "opened again");
+  },
   "double-click a section's name in the list to rename it": async () => {
     await fresh();
     $('.ritem[data-sid="s2"]').click(); await frames();

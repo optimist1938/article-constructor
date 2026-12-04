@@ -119,10 +119,16 @@ export function tableCard(sec, c, numButton, deleteCard) {
   const caption = richField({ id: "fcap-" + c.id, cls: "fcap", html: richOf(c, "captionHtml", "caption"), placeholder: "Caption",
     label: `Caption of table ${n}`, snapKey: "fcap" + c.id,
     onchange: (html, txt) => { if (txt) { c.captionHtml = html; c.caption = txt; } else { delete c.captionHtml; delete c.caption; } changed(); } });
-  return h("article", { class: "claim figcard", "data-cid": c.id,
+  // ▸ folds the table away to one line (its caption, or its first row), ▾ opens it again. Kept with the map (`fold`).
+  const sum = (c.caption || c.cells[0].map(x => x.replace(/<[^>]*>/g, "").trim()).filter(Boolean).join(" · ") || "Table") + ` (${rows - 1} × ${cols})`;
+  const fold = h("button", { class: "ffold", id: "ffold-" + c.id, "aria-expanded": String(!c.fold), "aria-label": `${c.fold ? "Show" : "Hide"} table ${n}`,
+      title: c.fold ? "Show the table" : "Hide the table",
+      onclick: () => { act(() => { if (c.fold) delete c.fold; else c.fold = true; }); requestAnimationFrame(() => document.getElementById("ffold-" + c.id)?.focus({ preventScroll: true })); } },
+    h("span", { class: "tri", "aria-hidden": "true" }, "▶"), c.fold && h("span", { class: "fsum" }, sum));
+  return h("article", { class: "claim figcard" + (c.fold ? " folded" : ""), "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
     numButton(sec, c, "T" + n, `Table ${n}`),
-    h("div", { class: "cbody" }, c.view === "chart" ? chartPart(c, n) : wrap, caption),
+    h("div", { class: "cbody" }, fold, !c.fold && (c.view === "chart" ? chartPart(c, n) : wrap), !c.fold && caption),
     h("button", { class: "tbtn x", "aria-label": "Delete table", title: "Delete table", onclick: () => deleteCard(c, "Table deleted") }, "×"));
 }
 

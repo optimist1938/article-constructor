@@ -65,6 +65,41 @@ function img(id, attrs) {
   return el;
 }
 
+// A photo's shown width: `o.dw` once resized, otherwise `def` (no wider than the picture itself).
+const shownW = (o, def) => o.dw || (def && Math.min(def, o.w || def));
+// A grip in a photo's bottom-right corner: drag it to make the photo larger or smaller, and the card grows or shrinks
+// with it; the arrow keys do the same, and a double-click gives it back its usual size. The width is kept as `o.dw`.
+function sizeGrip(o, wrap, label) {
+  const pic = () => wrap.querySelector("img");
+  const room = () => (wrap.closest(".cbody") || wrap.parentElement).clientWidth;
+  const fit = w => Math.round(Math.max(60, Math.min(room(), w)));
+  const save = w => act(() => { if (w) o.dw = w; else delete o.dw; });
+  const grip = h("span", { class: "pgrip", tabindex: "0", role: "slider", "aria-label": `Size of ${label}`, "aria-valuemin": "60",
+    title: "Drag: resize · Double-click: usual size",
+    ondblclick: e => { e.stopPropagation(); save(0); },
+    onkeydown: e => {
+      const d = { ArrowRight: 20, ArrowUp: 20, ArrowLeft: -20, ArrowDown: -20 }[e.key]; if (!d) return;
+      e.preventDefault(); e.stopPropagation(); save(fit(pic().getBoundingClientRect().width + d));
+    },
+    onpointerdown: e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const x0 = e.clientX, w0 = pic().getBoundingClientRect().width; let w = w0, raf = 0;
+      wrap.classList.add("sizing"); document.body.style.userSelect = "none";
+      const move = ev => { w = fit(w0 + ev.clientX - x0); pic().style.width = w + "px"; if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawArrows(); }); };
+      const up = () => {
+        removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+        wrap.classList.remove("sizing"); document.body.style.userSelect = "";
+        dragState.justDragged = true; setTimeout(() => { dragState.justDragged = false; }, 0);
+        if (Math.abs(w - w0) >= 2) save(w);
+      };
+      addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    } });
+  grip.addEventListener("click", e => e.stopPropagation());
+  return grip;
+}
+const sized = (el, w) => { if (w) el.style.width = w + "px"; return el; };
+
 // The large view of a photo: over the page; a click or Escape closes it (and the full-size picture is let go).
 export function lightbox(p, label) {
   const close = () => { box.remove(); removeEventListener("keydown", key, true); };
@@ -92,11 +127,13 @@ export function mediaCard(sec, c, numButton, deleteCard, paint) {
     pic.addEventListener("click", () => { if (!dragState.justDragged) openDrawing(c, { paint }); });
   } else {
     pic = h("button", { class: "fpic", title: "Click: show it large · Drag: move it, or onto a claim to put it inside", "aria-label": `Show photo ${n} large` },
-      img(c.thumb || c.src, { alt: c.caption || `Photo ${n}`, width: c.w, height: c.h }));
+      sized(img(c.thumb || c.src, { alt: c.caption || `Photo ${n}`, width: c.w, height: c.h }), c.dw));
+    if (c.dw) pic.classList.add("sized");
     pic.addEventListener("click", () => { if (!dragState.justDragged) lightbox(c, `Photo ${n}`); });
   }
   if (!pad) pic.addEventListener("pointerdown", e => { if (!store.linkFor && e.button === 0) startDrag(e, sec, c, paint); });
   pic.querySelector("img")?.addEventListener("load", () => drawArrows(), { once: true });
+  if (!pad && c.fig !== "draw") { const wrap = h("div", { class: "fpicwrap" }, pic); wrap.append(sizeGrip(c, wrap, `photo ${n}`)); pic = wrap; }
   return h("article", { class: "claim figcard media" + (pad ? " editing" : ""), "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
     numButton(sec, c, "F" + n, `${what}, figure ${n}`),
@@ -105,26 +142,44 @@ export function mediaCard(sec, c, numButton, deleteCard, paint) {
       onclick: () => deleteCard(c, what + " deleted") }, "×"));
 }
 
-// The photos inside a claim card: a row of small pictures under its text.
+// The photos inside a claim card, under its text: each as wide as it was made with its corner grip (else up to 300 px).
+const CLAIM_W = 300;
 export function photoStrip(sec, c) {
   if (!c.images?.length) return null;
   return h("div", { class: "cimgs" }, ...c.images.map((p, k) => {
     const label = p.caption || `Photo ${k + 1} of this claim`;
     const el = h("div", { class: "cimg" },
-      h("button", { class: "cimgpic", title: "Click: show it large · Drag: to another claim, or out between the cards", "aria-label": `Show ${label} large`,
+      h("button", { class: "cimgpic", title: "Click: show it large · Drag: to another place among these photos, to another claim, or out between the cards", "aria-label": `Show ${label} large`,
         onclick: () => { if (!dragState.justDragged) lightbox(p, label); },
         onpointerdown: e => { if (e.button === 0 && !store.linkFor) dragPhoto(e, el, sec, c, k); } },
-        img(p.thumb || p.src, { alt: label, width: p.w, height: p.h, onload: () => drawArrows() })),
+        sized(img(p.thumb || p.src, { alt: label, width: p.w, height: p.h, onload: () => drawArrows() }), shownW(p, CLAIM_W))),
       h("button", { class: "cimgx", "aria-label": "Remove this photo", title: "Remove this photo", onclick: () => act(() => c.images.splice(k, 1)) }, "×"));
+    el.append(sizeGrip(p, el, label));
     return el;
   }));
 }
 
-// A photo inside a claim, dragged: into another claim, or out to a card of its own.
+// Where among the claim's own photos a dragged one would go, if the pointer is over them: the index, else -1.
+function placeAmong(strip, el, x, y) {
+  const r = strip.getBoundingClientRect();
+  if (x < r.left - 8 || x > r.right + 8 || y < r.top - 8 || y > r.bottom + 8) return -1;
+  const others = [...strip.children].filter(n => n !== el && n.classList.contains("cimg"));
+  const at = others.findIndex(n => { const q = n.getBoundingClientRect(); return y < q.top || (y <= q.bottom && x < q.left + q.width / 2); });
+  return at < 0 ? others.length : at;
+}
+
+// A photo inside a claim, dragged: to another place among its photos, into another claim, or out to a card of its own.
 function dragPhoto(e, el, sec, c, k) {
-  const own = el.closest(".claim");
-  dragAround(e, el, { into: true, noInto: own,
+  const own = el.closest(".claim"), strip = el.parentElement;
+  let x = e.clientX, y = e.clientY;
+  const track = ev => { x = ev.clientX; y = ev.clientY; strip.classList.toggle("reorder", placeAmong(strip, el, x, y) >= 0); };
+  addEventListener("pointermove", track);
+  const stop = () => { removeEventListener("pointermove", track); strip.classList.remove("reorder"); };
+  dragAround(e, el, { into: true, noInto: own, onCancel: stop,
     onDrop: spot => {
+      stop();
+      const at = placeAmong(strip, el, x, y);
+      if (at >= 0) { if (at !== k) act(() => { const [p] = c.images.splice(k, 1); c.images.splice(at, 0, p); }); return; }
       if (!spot) return;
       act(() => {
         const [p] = c.images.splice(k, 1); if (!c.images.length) delete c.images;

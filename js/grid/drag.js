@@ -119,6 +119,6 @@ export function startDrag(e, sec, c, rerender) {
 // A photo card's picture and caption, as a photo inside a claim (and back: see media.js).
 export function photoOf(c) {
   const p = { src: c.src };
-  for (const k of ["thumb", "w", "h", "caption", "captionHtml"]) if (c[k] != null) p[k] = c[k];
+  for (const k of ["thumb", "w", "h", "dw", "caption", "captionHtml"]) if (c[k] != null) p[k] = c[k];
   return p;
 }

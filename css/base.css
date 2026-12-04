@@ -495,10 +495,30 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 img.gone{min-height:48px;min-width:120px;background:repeating-linear-gradient(45deg,var(--wash) 0 6px,transparent 6px 12px)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .fpic.draw img{filter:invert(.93) hue-rotate(180deg)}}
 :root[data-theme="dark"] .fpic.draw img{filter:invert(.93) hue-rotate(180deg)}
-.cimgs{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 3px}
-.cimg{position:relative}
-.cimgpic{display:block;border:0;padding:0;background:none;cursor:zoom-in;touch-action:none}
-.cimgpic img{height:76px;width:auto;max-width:180px;object-fit:cover}
+.cimgs{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;margin:8px 0 4px;border-radius:8px}
+.cimgs.reorder{outline:2px dashed var(--accent);outline-offset:4px}
+.cimg{position:relative;max-width:100%}
+.cimgpic{display:block;max-width:100%;border:0;padding:0;background:none;cursor:zoom-in;touch-action:none}
+.cimgpic img{height:auto;max-width:100%}
+/* a table card folded down to one line (see tableCard in js/grid/table.js) */
+.ffold{display:inline-flex;align-items:center;gap:8px;border:0;background:none;padding:2px 4px;margin:0 0 4px -4px;color:var(--ink-3);
+  font:inherit;font-size:13px;cursor:pointer;border-radius:6px;text-align:left;max-width:100%}
+.ffold:hover{color:var(--ink);background:var(--wash)}
+.ffold:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ffold .tri{display:inline-block;font-size:11px;transition:transform .12s}
+.ffold[aria-expanded="true"] .tri{transform:rotate(90deg)}
+.ffold .fsum{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.figcard.folded .cbody{padding-top:5px}
+/* the resize grip in a photo's corner (see sizeGrip in js/grid/media.js) */
+.fpicwrap{position:relative;display:inline-block;max-width:100%}
+.fpic.sized img{max-height:none}
+.pgrip{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;border-radius:5px;background:var(--sheet);border:1px solid var(--ink-3);box-shadow:0 1px 3px rgba(10,14,25,.18);
+  cursor:nwse-resize;touch-action:none;opacity:0;transition:opacity .12s;
+  background-image:linear-gradient(135deg,transparent 45%,var(--ink-3) 45% 55%,transparent 55% 70%,var(--ink-3) 70% 80%,transparent 80%)}
+.cimg:hover .pgrip,.fpicwrap:hover .pgrip,.pgrip:focus-visible,.sizing .pgrip{opacity:1}
+.pgrip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sizing img{outline:2px solid var(--accent);outline-offset:2px}
+@media (hover:none){.pgrip{opacity:.8}}
 .cimgx{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;border:1px solid var(--rule);background:var(--sheet);color:var(--ink-3);
   font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
 .cimg:hover .cimgx,.cimgx:focus-visible{opacity:1}
