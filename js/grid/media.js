@@ -87,14 +87,15 @@ function sizeGrip(o, wrap, label, card = false) {
     onpointerdown: e => {
       if (e.button !== 0) return;
       e.preventDefault(); e.stopPropagation();
-      const x0 = e.clientX, w0 = pic().getBoundingClientRect().width; let w = w0, raf = 0;
+      const x0 = e.clientX, w0 = pic().getBoundingClientRect().width; let w = w0, raf = 0, past = 0;
       wrap.classList.add("sizing"); document.body.style.userSelect = "none";
-      const move = ev => { w = fit(w0 + ev.clientX - x0); pic().style.width = w + "px"; if (card) cardW(wrap.closest(".claim"), w); if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawArrows(); }); };
+      const move = ev => { past = w0 + ev.clientX - x0 - room(); w = fit(w0 + ev.clientX - x0); pic().style.width = w + "px"; if (card) cardW(wrap.closest(".claim"), w); if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawArrows(); }); };
       const up = () => {
         removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
         wrap.classList.remove("sizing"); document.body.style.userSelect = "";
         dragState.justDragged = true; setTimeout(() => { dragState.justDragged = false; }, 0);
         if (Math.abs(w - w0) >= 2) save(w);
+        if (card && past > 8) toast("That is as wide as the section goes. ⤢ in its top-right corner shows it large.");
       };
       addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
     } });
@@ -107,10 +108,10 @@ const CARD_EDGE = 72;   // the card around its body: number column 34 + gap 10 +
 const cardW = (el, w) => { if (el && w) { el.classList.add("grown"); el.style.setProperty("--cw", w + CARD_EDGE + "px"); } return el; };
 
 // The large view of a photo: over the page; a click or Escape closes it (and the full-size picture is let go).
-export function lightbox(p, label) {
+export function lightbox(p, label, drawing = false) {
   const close = () => { box.remove(); removeEventListener("keydown", key, true); };
   const key = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
-  const box = h("div", { class: "lightbox", role: "dialog", "aria-label": label, onclick: close },
+  const box = h("div", { class: "lightbox" + (drawing ? " drawing" : ""), role: "dialog", "aria-label": label, onclick: close },
     img(p.src, { alt: label, loading: "eager" }), p.caption && h("div", { class: "lbcap" }, p.caption));
   document.body.append(box); addEventListener("keydown", key, true);
 }
@@ -140,7 +141,13 @@ export function mediaCard(sec, c, numButton, deleteCard, paint) {
   }
   if (!pad) pic.addEventListener("pointerdown", e => { if (!store.linkFor && e.button === 0) startDrag(e, sec, c, paint); });
   pic.querySelector("img")?.addEventListener("load", () => drawArrows(), { once: true });
-  if (!pad && (c.fig !== "draw" || c.src)) { const wrap = h("div", { class: "fpicwrap" }, pic); wrap.append(sizeGrip(c, wrap, `${what.toLowerCase()} ${n}`, true)); pic = wrap; }
+  if (!pad && (c.fig !== "draw" || c.src)) {
+    const wrap = h("div", { class: "fpicwrap" }, pic); wrap.append(sizeGrip(c, wrap, `${what.toLowerCase()} ${n}`, true));
+    // A drawing opens for editing when clicked, so ⤢ shows it large: as big as the window, larger than any card.
+    if (c.fig === "draw") wrap.append(h("button", { class: "penl", title: "Show it large", "aria-label": `Show drawing ${n} large`,
+      onpointerdown: e => e.stopPropagation(), onclick: e => { e.stopPropagation(); lightbox(c, `Drawing ${n}`, true); } }, "⤢"));
+    pic = wrap;
+  }
   return cardW(h("article", { class: "claim figcard media" + (pad ? " editing" : ""), "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
     numButton(sec, c, "F" + n, `${what}, figure ${n}`),

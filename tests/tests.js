@@ -394,6 +394,12 @@ const tests = {
     assert(!$(".drawpad"), "resizing does not open the drawing editor");
     await drag($('.claim[data-cid="dr"] .pgrip'), () => ({ x: W.innerWidth + 500, y: g.y }));
     assert(card().getBoundingClientRect().width <= row + 1, "no wider than the row");
+    assert(/as wide as the section/.test($(".toast")?.textContent || ""), "dragged past the edge: a note says why it stops, and how to see it larger");
+    $('.claim[data-cid="dr"] .penl').click(); await frames();
+    const lb = $(".lightbox.drawing img");
+    assert(lb && lb.getBoundingClientRect().width > row, "⤢ shows the drawing large, wider than the section");
+    $(".lightbox").click(); await frames();
+    assert(!$(".lightbox") && !$(".drawpad"), "a click closes it, without opening the editor");
     $('.claim[data-cid="dr"] .pgrip').dispatchEvent(new W.MouseEvent("dblclick", { bubbles: true })); await frames();
     assert(!("dw" in S().sections[0].claims.find(c => c.id === "dr")) && Math.abs(card().getBoundingClientRect().width - w0) < 2, "a double-click gives it back its usual size");
     eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");

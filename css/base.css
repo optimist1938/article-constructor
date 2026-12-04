@@ -548,6 +548,11 @@ img.gone{min-height:48px;min-width:120px;background:repeating-linear-gradient(45
 .lightbox{position:fixed;inset:0;z-index:90;display:grid;place-items:center;align-content:center;gap:10px;background:rgba(10,12,18,.84);cursor:zoom-out;padding:3vh 3vw}
 .lightbox img{max-width:94vw;max-height:86vh;border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
 .lbcap{color:#eee;font-size:14px;max-width:80ch;text-align:center}
+.lightbox.drawing img{width:94vw;height:auto;object-fit:contain;background:#fff;padding:2vh 2vw;box-sizing:border-box}
+.penl{position:absolute;right:4px;top:4px;width:26px;height:26px;border-radius:6px;border:1px solid var(--rule);background:var(--sheet);color:var(--ink-2);
+  font-size:15px;line-height:1;cursor:zoom-in;opacity:0;transition:opacity .12s}
+.fpicwrap:hover .penl,.penl:focus-visible{opacity:1}
+@media (hover:none){.penl{opacity:.8}}
 /* A drawing being edited: Excalidraw right in its card, which takes the whole width of the section. */
 .row:has(>.editing){flex-wrap:wrap;row-gap:56px}
 .row>.claim.editing{flex:1 0 100%}
