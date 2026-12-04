@@ -128,21 +128,30 @@ export function tableCard(sec, c, numButton, deleteCard, meta) {
     h("button", { class: "tbtn x", "aria-label": "Delete table", title: "Delete table", onclick: () => deleteCard(c, "Table deleted") }, "×"));
 }
 
-// ▾ / ▸ and the name of a card that folds away. Open: ▾ and a field for the name. Folded: ▸ and the name (or `fallback`);
-// a click anywhere on it opens the card again. `save` keeps a typed name.
+// ▾ / ▸ and the name of a card that folds away. Open: ▾, the name as a rich text field (select text for bold, colours…;
+// stored as `nameHtml` and plain `name`), and Aa for its size (`nameSize`: 1 large, 2 larger). Folded: ▸ and the
+// name (or `fallback`); a click anywhere on it opens the card again. `save` keeps a typed name.
+const SIZES = ["normal", "large", "larger"];
 export function foldHead(c, what, fallback, save) {
   const toggle = () => { act(() => { if (c.fold) delete c.fold; else c.fold = true; }); requestAnimationFrame(() => document.getElementById("ffold-" + c.id)?.focus({ preventScroll: true })); };
   const tri = h("span", { class: "tri", "aria-hidden": "true" }, "▶");
-  if (c.fold) return h("button", { class: "ffold folded", id: "ffold-" + c.id, "aria-expanded": "false", title: "Show the " + what.replace(/ \d+$/, ""), onclick: toggle },
-    tri, h("span", { class: "fsum" + (c.name ? "" : " unnamed") }, c.name || fallback));
-  const name = h("input", { class: "fname", id: "fname-" + c.id, type: "text", value: c.name || "", placeholder: "Name (shown when folded)",
-    "aria-label": `Name of ${what}`, spellcheck: "false",
-    onfocus: () => snapshot("fname-" + c.id),
-    oninput: () => { const v = name.value.trim(); if (v) c.name = v; else delete c.name; save(c); },
-    onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); name.blur(); } } });
+  const size = " fs" + (c.nameSize || 0);
+  if (c.fold) {
+    const sum = h("span", { class: "fsum" + size + (c.name ? " rich" : " unnamed") });
+    if (c.name) sum.innerHTML = richOf(c, "nameHtml", "name"); else sum.textContent = fallback;
+    return h("button", { class: "ffold folded", id: "ffold-" + c.id, "aria-expanded": "false", title: "Show the " + what.replace(/ \d+$/, ""), onclick: toggle }, tri, sum);
+  }
+  const name = richField({ id: "fname-" + c.id, cls: "fname" + size, html: richOf(c, "nameHtml", "name"), placeholder: "Name (shown when folded)",
+    label: `Name of ${what}`, snapKey: "fname" + c.id,
+    onchange: (html, txt) => { txt = txt.replace(/\s+/g, " ").trim(); if (txt) { c.name = txt; c.nameHtml = html; } else { delete c.name; delete c.nameHtml; } save(c); } });
+  // A name is one line: Enter leaves the field.
+  name.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); name.blur(); } }, true);
+  const k = c.nameSize || 0, next = (k + 1) % SIZES.length;
   return h("div", { class: "fhead" },
     h("button", { class: "ffold", id: "ffold-" + c.id, "aria-expanded": "true", "aria-label": `Hide ${what}`, title: "Hide it, showing only its name", onclick: toggle }, tri),
-    name);
+    name,
+    h("button", { class: "fsize", "aria-label": `Name size: ${SIZES[k]}`, title: `Name size: ${SIZES[k]} → ${SIZES[next]}`,
+      onclick: () => act(() => { if (next) c.nameSize = next; else delete c.nameSize; }) }, h("span", { "aria-hidden": "true" }, "A", h("small", {}, "a"))));
 }
 
 // Switch a table card between its cells and its chart; choose the kind of chart.

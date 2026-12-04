@@ -388,13 +388,20 @@ const tests = {
     eq([t().fold, !!card().querySelector(".ftable")], [undefined, true], "opened again");
     // A name beside ▾: folded, the card shows just that, on one line no wider than the card.
     const w0 = card().getBoundingClientRect().width, nm = card().querySelector(".fname");
-    nm.value = "Pascal3D+ results " + "with a very long explanation ".repeat(12); nm.dispatchEvent(new W.Event("input", { bubbles: true }));
-    eq(t().name.startsWith("Pascal3D+ results"), true, "the name is kept with the table");
+    nm.innerHTML = "<b>Pascal3D+</b> results " + "with a very long explanation ".repeat(12); nm.dispatchEvent(new W.Event("input", { bubbles: true }));
+    eq([t().name.startsWith("Pascal3D+ results"), t().nameHtml.startsWith("<b>Pascal3D+</b> results")], [true, true], "the name is kept with the table, bold and all");
+    // Enter leaves the name (it is one line).
+    nm.focus(); const en = new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }); nm.dispatchEvent(en);
+    assert(en.defaultPrevented && D.activeElement !== nm && !t().nameHtml.includes("<br>"), "Enter leaves the field without a new line");
+    // Aa: normal → large → larger → normal.
+    card().querySelector(".fsize").click(); await frames(); card().querySelector(".fsize").click(); await frames();
+    eq([t().nameSize, card().querySelector(".fname").classList.contains("fs2")], [2, true], "Aa twice: larger");
     card().querySelector(".ffold").click(); await frames();
-    eq(card().querySelector(".fsum").textContent, t().name, "folded: only the name shows");
+    eq([card().querySelector(".fsum").textContent.replace(/\s+/g, " ").trim(), !!card().querySelector(".fsum b"), card().querySelector(".fsum").classList.contains("fs2")], [t().name, true, true], "folded: only the name shows, bold and larger");
     assert(Math.abs(card().getBoundingClientRect().width - w0) < 2, "a long name does not make the card wider");
     card().querySelector(".ffold").click(); await frames();
-    eq(card().querySelector(".fname").value, t().name, "opened: the name is in its field");
+    card().querySelector(".fsize").click(); await frames();
+    eq([card().querySelector(".fname").innerHTML, "nameSize" in t()], [t().nameHtml, false], "opened: the name is in its field; Aa again: normal size");
   },
   "a table gets a status and a comment, and still is not counted as a claim": async () => {
     await fresh();
