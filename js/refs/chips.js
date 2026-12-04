@@ -43,8 +43,8 @@ function openPalette(anchor, ev) {
     h("button", { class: "pal none" + (cur ? "" : " on"), role: "menuitem", title: "No colour", "aria-label": "No colour", onclick: () => { closePalette(); setColor(ev, ""); } }, "×"));
   document.body.append(palEl);
   const r = anchor.getBoundingClientRect(), W = palEl.offsetWidth;
-  palEl.style.left = Math.max(8, Math.min(innerWidth - W - 8, r.left - 6)) + "px";
-  palEl.style.top = (r.bottom + 6 + palEl.offsetHeight < innerHeight ? r.bottom + 6 : r.top - palEl.offsetHeight - 6) + "px";
+  palEl.style.left = Math.round(Math.max(8, Math.min(innerWidth - W - 8, r.left - 6))) + "px";
+  palEl.style.top = Math.round(r.bottom + 6 + palEl.offsetHeight < innerHeight ? r.bottom + 6 : r.top - palEl.offsetHeight - 6) + "px";
   setTimeout(() => addEventListener("pointerdown", palAway, true));
 }
 addEventListener("keydown", e => { if (e.key === "Escape") closePalette(); });
@@ -63,10 +63,10 @@ export function citeBlock(c) {
 export function citeChip(c, ev, k) {
   const p = paperRef(ev.src), m = ev.meta;
   if (!m && !lookState.has(ev.src)) lookupPaper(ev.src);
-  const vs = m && venueShort(m.venue);
+  const vs = ev.venue || m && venueShort(m.venue);
   const mark = vs ? h("span", { class: "cite-mark venue" }, vs) : h("span", { class: "cite-mark" }, p.kind === "arxiv" ? "arXiv" : p.kind === "oa" ? "OpenAlex" : "DOI");
   const link = h("a", { href: m && m.url || p.url, target: "_blank", rel: "noopener",
-      "aria-label": m ? `${m.title}, ${citeWho(m)} ${m.year}${m.venue ? ", " + m.venue : ""} (opens in a new tab)` : p.label },
+      "aria-label": m ? `${m.title}, ${citeWho(m)} ${m.year}${ev.venue || m.venue ? ", " + (ev.venue || m.venue) : ""} (opens in a new tab)` : p.label },
     mark, h("span", { class: "cite-who" }, ev.label || (m ? m.title || citeWho(m) : lookState.get(ev.src) === "busy" ? "Looking up…" : p.id)),
     m && h("span", { class: "cite-yr" }, m.year));
   link.draggable = false;
@@ -84,7 +84,7 @@ export function citeChip(c, ev, k) {
   const tip = () => showTip(link, m && m.title ? m.title + (m.year ? ` (${m.year})` : "") : p.label);
   link.addEventListener("mouseenter", tip); link.addEventListener("focus", tip);
   link.addEventListener("mouseleave", hideTip); link.addEventListener("blur", hideTip);
-  mark.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); hideTip(); refEl && refEl.classList.contains("on") && refEl.dataset.src === ev.src ? hideRef(true) : showRef(chip, ev, p); });
+  mark.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); hideTip(); refEl && refEl.classList.contains("on") && refEl.dataset.src === ev.src ? hideRef(true) : showRef(chip, ev, p, () => editVenue(c, ev, mark, m && venueShort(m.venue))); });
   mark.title = "Details";
   chip.addEventListener("mouseleave", () => hideRef());
   return chip;
@@ -189,10 +189,11 @@ function ideaChip(c, ev, k) {
   mark.addEventListener("click", e => { e.stopPropagation(); hideTip(); editVenue(c, ev, mark); });
   return chip;
 }
-function editVenue(c, ev, mark) {
+function editVenue(c, ev, mark, found) {
   let list = document.getElementById("venue-list");
   if (!list) { list = h("datalist", { id: "venue-list" }, ...VENUES.map(v => h("option", { value: v }))); document.body.append(list); }
-  const inp = h("input", { class: "cite-in venue-in", list: "venue-list", "aria-label": "Venue: conference, journal, workshop…", value: ev.venue || "", placeholder: "venue" });
+  const inp = h("input", { class: "cite-in venue-in", list: "venue-list", "aria-label": "Venue: conference, journal, workshop…", value: ev.venue || "", placeholder: found || "venue" });
+  inp.addEventListener("click", e => e.preventDefault()); // a paper's badge sits inside its link
   let done = false;
   const finish = save => {
     if (done) return; done = true;
@@ -244,7 +245,7 @@ addEventListener("pointerdown", hideTip, true);
 
 // ---------- the reference card, opened from a chip's venue mark ----------
 let refEl = null, refTimer = 0;
-export function showRef(anchor, ev, p) {
+export function showRef(anchor, ev, p, onVenue) {
   clearTimeout(refTimer);
   if (!refEl) {
     refEl = h("div", { class: "refcard", role: "tooltip" });
@@ -256,9 +257,12 @@ export function showRef(anchor, ev, p) {
   const links = [h("a", { href: p.url, target: "_blank", rel: "noopener" }, `${p.label} ↗`)];
   if (p.pdf) links.push(h("a", { href: p.pdf, target: "_blank", rel: "noopener" }, "PDF ↗"));
   if (m && m.url && m.url !== p.url) links.push(h("a", { href: m.url, target: "_blank", rel: "noopener" }, "Published version ↗"));
-  refEl.classList.toggle("pub", !!(m && m.venue));
+  refEl.classList.toggle("pub", !!(ev.venue || m && m.venue));
   refEl.replaceChildren(...[
-    h("div", { class: "rc-top" }, h("span", { class: "rc-venue" }, m && m.venue ? m.venue : p.kind === "arxiv" ? "arXiv preprint" : "Paper"), m && h("span", {}, m.year)),
+    h("div", { class: "rc-top" }, h("span", { class: "rc-venue" }, ev.venue || (m && m.venue ? m.venue : p.kind === "arxiv" ? "arXiv preprint" : "Paper")),
+      onVenue && h("button", { class: "rc-edit", "aria-label": "Change the venue", title: "Change the venue on the chip (leave empty to show the one found)",
+        onclick: e => { e.stopPropagation(); hideRef(true); onVenue(); } }, pencilIcon()),
+      m && h("span", {}, m.year)),
     h("div", { class: "rc-title" }, m ? m.title : st === "busy" ? "Looking the paper up…" : "Paper details not found"),
     ev.label && m && h("div", { class: "rc-auth" }, `Shown on the map as “${ev.label}”`),
     !m && st !== "busy" && h("div", { class: "rc-auth" }, netMsg() || "OpenAlex did not find this paper. The link still works."),
