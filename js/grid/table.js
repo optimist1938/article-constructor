@@ -9,12 +9,14 @@
 // column or a row. A row or a column left empty disappears when you leave the table.
 // Pasting cells copied from a spreadsheet (tab-separated) into a cell fills the table from there; pasting them while
 // no field is being edited makes a new table in the open section.
+// "Chart" under the table (on hover) draws the table as a chart instead (see chart.js); "Table" under the chart goes back.
 
 import { h } from "../ui/dom.js";
 import { store, act, changed } from "../state/store.js";
 import { uid, secById, figNo } from "../state/model.js";
 import { richField, richOf, richPlain, esc } from "../ui/richtext.js";
 import { drawArrows } from "./arrows.js";
+import { drawChart, CHARTS } from "./chart.js";
 
 const blank = n => Array.from({ length: n }, () => "");
 const plain = html => richPlain(html || "").trim();
@@ -105,7 +107,9 @@ export function tableCard(sec, c, numButton, deleteCard) {
   const wrap = h("div", { class: "fwrap" },
     h("div", { class: "fscroll" }, table),
     h("button", { class: "fadd col", title: "Add a column", "aria-label": "Add a column", onclick: () => { addCol(cols); focusCell(c.id, 0, cols); } }, "+"),
-    h("button", { class: "fadd row", title: "Add a row", "aria-label": "Add a row", onclick: () => { addRow(rows); focusCell(c.id, rows, 0); } }, "+ row"));
+    h("div", { class: "ffoot" },
+      h("button", { class: "fadd row", title: "Add a row", "aria-label": "Add a row", onclick: () => { addRow(rows); focusCell(c.id, rows, 0); } }, "+ row"),
+      h("button", { class: "fadd view", id: "fview-" + c.id, title: "Draw this table as a chart", onclick: () => setView(c, "chart") }, "Chart")));
   // Leaving the table: empty rows and columns go.
   wrap.addEventListener("focusout", e => {
     if (wrap.contains(e.relatedTarget)) return;
@@ -118,8 +122,23 @@ export function tableCard(sec, c, numButton, deleteCard) {
   return h("article", { class: "claim figcard", "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
     numButton(sec, c, "T" + n, `Table ${n}`),
-    h("div", { class: "cbody" }, wrap, caption),
+    h("div", { class: "cbody" }, c.view === "chart" ? chartPart(c, n) : wrap, caption),
     h("button", { class: "tbtn x", "aria-label": "Delete table", title: "Delete table", onclick: () => deleteCard(c, "Table deleted") }, "×"));
+}
+
+// Switch a table card between its cells and its chart; choose the kind of chart.
+function setView(c, view) {
+  act(() => { if (view === "chart") c.view = "chart"; else delete c.view; });
+  document.getElementById((view === "chart" ? "ftable-" : "fview-") + c.id)?.focus({ preventScroll: true });
+}
+function chartPart(c, n) {
+  const kind = CHARTS[c.chart] ? c.chart : "bar";
+  return h("div", { class: "fwrap chart" }, drawChart(c.cells, kind, `Table ${n}`),
+    h("div", { class: "ffoot" },
+      h("div", { class: "fkinds", role: "group", "aria-label": "Kind of chart" },
+        ...Object.entries(CHARTS).map(([k, label]) => h("button", { class: "fadd", "aria-pressed": String(k === kind),
+          onclick: () => act(() => { if (k === "bar") delete c.chart; else c.chart = k; }) }, label))),
+      h("button", { class: "fadd view", id: "ftable-" + c.id, title: "Show the table, to edit the numbers", onclick: () => setView(c, "table") }, "Table")));
 }
 
 // Cells copied from a spreadsheet and pasted while no field is being edited: a new table in the open section.

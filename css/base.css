@@ -445,7 +445,31 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 .fcell:focus{outline:none}
 .fadd{border:0;background:none;color:var(--accent);opacity:0;transition:opacity .12s;font-size:13px;padding:0}
 .fadd.col{position:absolute;right:0;top:0;width:22px;height:30px;font-size:16px}
-.fadd.row{display:block;margin-top:3px}
+.ffoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:3px}
 .figcard:hover .fadd,.figcard:focus-within .fadd{opacity:1}
 @media (hover:none){.fadd{opacity:.6}}
 .fcap{font-size:13px;color:var(--ink-2);font-style:italic}
+/* a table drawn as a chart (see js/grid/chart.js); series colours checked for colour-blind readers, light and dark */
+.fwrap.chart{padding-right:0}
+.fchart,.ctip{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) :is(.fchart,.ctip){--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}}
+:root[data-theme="dark"] :is(.fchart,.ctip){--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263}
+.fchart-svg{display:block;width:100%;height:auto;overflow:visible}
+.fchart-svg text{font-family:var(--body);font-size:11px;fill:var(--ink-3)}
+.fchart-svg .vlab{fill:var(--ink-2);font-size:11px}
+.fchart-svg .grid{stroke:var(--rule);stroke-width:1;opacity:.7}
+.fchart-svg .axis{stroke:var(--ink-3);stroke-width:1}
+.fchart-svg .line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.fchart-svg .dot{stroke:var(--sheet);stroke-width:2}
+.fchart-svg .guide{stroke:var(--ink-3);stroke-width:1;opacity:0}
+.fchart-svg.hover .guide{opacity:.6}
+.fchart-svg .hit{fill:transparent;cursor:default}
+.fchart-svg .hit:hover{fill:color-mix(in srgb, var(--ink) 5%, transparent)}
+.flegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-2);margin-bottom:4px}
+.flegend .sw,.ctip .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.fchart-empty,.fchart-note{font-size:12.5px;color:var(--ink-3);padding:6px 0}
+.fkinds{display:flex;gap:10px}
+.fkinds .fadd[aria-pressed="true"]{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.ctip{position:fixed;z-index:70;pointer-events:none;background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:7px;padding:6px 9px;font-size:12.5px;line-height:1.45;
+  box-shadow:0 8px 22px rgba(10,14,25,.16);opacity:0;transition:opacity .08s}
+.ctip.on{opacity:1}

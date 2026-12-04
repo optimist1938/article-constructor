@@ -253,6 +253,32 @@ const tests = {
     eq([tables.length, tables[1] && tables[1].cells], [2, [["a", "b"], ["1", "2"]]], "a pasted grid becomes a new table");
     eq($(`.claim[data-cid="${tables[1].id}"] .num`).textContent, "T2", "numbered T2");
   },
+  "a table drawn as a chart: bars, lines, dots, back to the table": async () => {
+    await fresh();
+    $('.ritem[data-sid="s1"]').click(); await frames();
+    D.activeElement && D.activeElement.blur && D.activeElement.blur();
+    const dt = new W.DataTransfer(); dt.setData("text/plain", "Model\tError\tParams\nDiT\t20.4°\t1,200\nGATr\t1.3°\t900\n");
+    D.dispatchEvent(new W.ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); await frames(); await frames();
+    const t = () => S().sections[0].claims.find(c => c.fig === "table"), id = t().id;
+    D.activeElement.blur(); await tick(30); await frames();
+    D.getElementById("fview-" + id).click(); await frames();
+    eq(t().view, "chart", "stored as shown as a chart");
+    const card = () => $(`.claim[data-cid="${id}"]`);
+    assert(!card().querySelector(".ftable") && card().querySelector(".fchart-svg"), "the chart is drawn in place of the cells");
+    eq([...card().querySelectorAll(".flegend span")].map(x => x.textContent), ["Error", "Params"], "one series per column of numbers, named by its header");
+    eq(card().querySelectorAll(".fchart-svg .bar").length, 4, "bars by default: 2 rows × 2 series");
+    eq([...card().querySelectorAll(".fchart-svg .xl")].map(x => x.textContent), ["DiT", "GATr"], "the first column names the rows");
+    card().querySelector(".fchart-svg .hit").dispatchEvent(new W.PointerEvent("pointermove", { bubbles: true, clientX: 100, clientY: 100 }));
+    assert(D.querySelector(".ctip.on") && D.querySelector(".ctip").textContent.includes("20.4°") && D.querySelector(".ctip").textContent.includes("1,200"), "hovering a row shows its values as written");
+    [...card().querySelectorAll(".fkinds button")].find(b => b.textContent === "Lines").click(); await frames();
+    eq([t().chart, card().querySelectorAll(".fchart-svg .line").length], ["line", 2], "lines: one per series");
+    [...card().querySelectorAll(".fkinds button")].find(b => b.textContent === "Dots").click(); await frames();
+    eq([t().chart, card().querySelectorAll(".fchart-svg .line").length, card().querySelectorAll(".fchart-svg .dot").length], ["dot", 0, 4], "dots only");
+    eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
+    D.getElementById("ftable-" + id).click(); await frames();
+    eq([t().view, t().chart], [undefined, "dot"], "back to the table, keeping the kind of chart");
+    assert(card().querySelector(".ftable"), "the cells are shown again");
+  },
   "double-click a section's name in the list to rename it": async () => {
     await fresh();
     $('.ritem[data-sid="s2"]').click(); await frames();

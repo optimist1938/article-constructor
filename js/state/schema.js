@@ -68,6 +68,8 @@ export function validate(S) {
         if (c.fig !== "table") err.push(`${cw}: fig should be "table"`);
         else if (!Array.isArray(c.cells) || !c.cells.length || !c.cells.every(r => Array.isArray(r) && r.length && r.length === c.cells[0].length && r.every(x => typeof x === "string")))
           err.push(`${cw}: cells should be rows of text, all of the same length`);
+        if (c.view != null && c.view !== "chart") err.push(`${cw}: view should be "chart"`);
+        if (c.chart != null && !["bar", "line", "dot"].includes(c.chart)) err.push(`${cw}: chart should be "bar", "line" or "dot"`);
         return;
       }
       if (c.link != null) { if (typeof c.link !== "string" || !S.sections.some(x => x.id === c.link)) err.push(`${cw}: link should name a section`); return; }

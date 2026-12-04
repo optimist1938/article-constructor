@@ -50,6 +50,7 @@ export function outlineText(S) {
           out.push("", `${figLabel(S, c)}.${c.caption ? " " + c.caption : ""}`, "",
             "| " + c.cells[0].map(cell).join(" | ") + " |", "|" + c.cells[0].map(() => " --- |").join(""),
             ...c.cells.slice(1).map(r => "| " + r.map(cell).join(" | ") + " |"), "");
+          if (c.view === "chart") out.push(`_Shown as a ${{ line: "line", dot: "dot" }[c.chart] || "bar"} chart._`, "");
           continue;
         }
         out.push(`- [${SNAME[c.status]}] ${richMd(richOf(c, "html", "text"))}${c.where ? ` (${c.where})` : ""}`);
