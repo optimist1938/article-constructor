@@ -375,6 +375,29 @@ const tests = {
     eq([claim("b").images.length, claim("b").images[1].src], [2, first], "dragged before the first: the two swap places, both still in claim B");
     eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
   },
+  "a drawing is resized by its corner grip; its card grows past its share of the row": async () => {
+    await fresh();
+    const m = JSON.parse(JSON.stringify(S())), sec = m.sections[0];
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100"><rect width="400" height="100" fill="#ccc"/></svg>';
+    sec.claims.push({ id: "dr", fig: "draw", from: [], evidence: [], row: 0, src: "bdrawtest1", w: 400, h: 100 });
+    ac.importText(ac.exportText(m, { bdrawtest1: "data:image/svg+xml;base64," + W.btoa(svg) })); await tick(200); await frames();
+    const card = () => $('.claim[data-cid="dr"]'), pic = () => $('.claim[data-cid="dr"] .fpic img');
+    card().scrollIntoView({ block: "center" }); await frames();
+    const w0 = card().getBoundingClientRect().width, row = card().closest(".row").getBoundingClientRect().width;
+    assert(w0 < row * 0.7, "it starts sharing its row with the claims beside it");
+    const grip = $('.claim[data-cid="dr"] .pgrip'), g = center(grip), pw = pic().getBoundingClientRect().width;
+    await drag(grip, () => ({ x: g.x + 200, y: g.y }));
+    const dw = S().sections[0].claims.find(c => c.id === "dr").dw;
+    eq(dw, Math.round(pw + 200), "dragging the grip 200 px to the right: that much wider, kept with the drawing");
+    eq(Math.round(pic().getBoundingClientRect().width), dw, "and drawn that wide");
+    assert(card().getBoundingClientRect().width > w0 + 150, "the card grew, its neighbours made room");
+    assert(!$(".drawpad"), "resizing does not open the drawing editor");
+    await drag($('.claim[data-cid="dr"] .pgrip'), () => ({ x: W.innerWidth + 500, y: g.y }));
+    assert(card().getBoundingClientRect().width <= row + 1, "no wider than the row");
+    $('.claim[data-cid="dr"] .pgrip').dispatchEvent(new W.MouseEvent("dblclick", { bubbles: true })); await frames();
+    assert(!("dw" in S().sections[0].claims.find(c => c.id === "dr")) && Math.abs(card().getBoundingClientRect().width - w0) < 2, "a double-click gives it back its usual size");
+    eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
+  },
   "tables fold away under ▸ and open again": async () => {
     await fresh();
     $("#add-fig").click(); await frames();

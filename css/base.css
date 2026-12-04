@@ -224,6 +224,7 @@ button{cursor:pointer}
   .dial{max-width:360px;justify-self:center;width:100%}
   .row{flex-wrap:wrap;row-gap:56px}
   .row>.claim{flex-basis:100%}
+  .row>.claim.grown.grown{flex-basis:100%}
   .slab{font-size:40px}
 }
 @media (prefers-reduced-motion: reduce){.claim.flash{animation:none}.dial .seg{transition:none}}
@@ -529,6 +530,7 @@ img.gone{min-height:48px;min-width:120px;background:repeating-linear-gradient(45
 /* the resize grip in a photo's corner (see sizeGrip in js/grid/media.js) */
 .fpicwrap{position:relative;display:inline-block;max-width:100%}
 .fpic.sized img{max-height:none}
+.row>.claim.grown{flex:0 1 var(--cw)}
 .pgrip{position:absolute;right:-6px;bottom:-6px;width:18px;height:18px;border-radius:5px;background:var(--sheet);border:1px solid var(--ink-3);box-shadow:0 1px 3px rgba(10,14,25,.18);
   cursor:nwse-resize;touch-action:none;opacity:0;transition:opacity .12s;
   background-image:linear-gradient(135deg,transparent 45%,var(--ink-3) 45% 55%,transparent 55% 70%,var(--ink-3) 70% 80%,transparent 80%)}

@@ -69,9 +69,12 @@ function img(id, attrs) {
 const shownW = (o, def) => o.dw || (def && Math.min(def, o.w || def));
 // A grip in a photo's bottom-right corner: drag it to make the photo larger or smaller, and the card grows or shrinks
 // with it; the arrow keys do the same, and a double-click gives it back its usual size. The width is kept as `o.dw`.
-function sizeGrip(o, wrap, label) {
+// A photo or drawing card (`card`) can grow past its share of the row, up to the row's whole width: its neighbours make
+// room, and the card follows the picture (see cardW).
+function sizeGrip(o, wrap, label, card = false) {
   const pic = () => wrap.querySelector("img");
-  const room = () => (wrap.closest(".cbody") || wrap.parentElement).clientWidth;
+  const room = () => card && wrap.closest(".row") ? wrap.closest(".row").clientWidth - CARD_EDGE
+    : (wrap.closest(".cbody") || wrap.parentElement).clientWidth;
   const fit = w => Math.round(Math.max(60, Math.min(room(), w)));
   const save = w => act(() => { if (w) o.dw = w; else delete o.dw; });
   const grip = h("span", { class: "pgrip", tabindex: "0", role: "slider", "aria-label": `Size of ${label}`, "aria-valuemin": "60",
@@ -86,7 +89,7 @@ function sizeGrip(o, wrap, label) {
       e.preventDefault(); e.stopPropagation();
       const x0 = e.clientX, w0 = pic().getBoundingClientRect().width; let w = w0, raf = 0;
       wrap.classList.add("sizing"); document.body.style.userSelect = "none";
-      const move = ev => { w = fit(w0 + ev.clientX - x0); pic().style.width = w + "px"; if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawArrows(); }); };
+      const move = ev => { w = fit(w0 + ev.clientX - x0); pic().style.width = w + "px"; if (card) cardW(wrap.closest(".claim"), w); if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawArrows(); }); };
       const up = () => {
         removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
         wrap.classList.remove("sizing"); document.body.style.userSelect = "";
@@ -99,6 +102,9 @@ function sizeGrip(o, wrap, label) {
   return grip;
 }
 const sized = (el, w) => { if (w) el.style.width = w + "px"; return el; };
+// A card's own width once its picture is resized: the picture plus the number column. Its neighbours share the rest.
+const CARD_EDGE = 72;   // the card around its body: number column 34 + gap 10 + padding 2×12 + border 2×1, as drawn
+const cardW = (el, w) => { if (el && w) { el.classList.add("grown"); el.style.setProperty("--cw", w + CARD_EDGE + "px"); } return el; };
 
 // The large view of a photo: over the page; a click or Escape closes it (and the full-size picture is let go).
 export function lightbox(p, label) {
@@ -122,8 +128,9 @@ export function mediaCard(sec, c, numButton, deleteCard, paint) {
   else if (c.fig === "draw") {
     pic = c.src
       ? h("button", { class: "fpic draw", title: "Click: edit the drawing here · Drag: move the card", "aria-label": `Edit drawing ${n}` },
-          img(c.src, { alt: c.caption || `Drawing ${n}`, width: c.w, height: c.h }))
+          sized(img(c.src, { alt: c.caption || `Drawing ${n}`, width: c.w, height: c.h }), c.dw))
       : h("button", { class: "fpic draw empty", "aria-label": `Edit drawing ${n}` }, "Empty drawing: click to draw");
+    if (c.dw && c.src) pic.classList.add("sized");
     pic.addEventListener("click", () => { if (!dragState.justDragged) openDrawing(c, { paint }); });
   } else {
     pic = h("button", { class: "fpic", title: "Click: show it large · Drag: move it, or onto a claim to put it inside", "aria-label": `Show photo ${n} large` },
@@ -133,13 +140,13 @@ export function mediaCard(sec, c, numButton, deleteCard, paint) {
   }
   if (!pad) pic.addEventListener("pointerdown", e => { if (!store.linkFor && e.button === 0) startDrag(e, sec, c, paint); });
   pic.querySelector("img")?.addEventListener("load", () => drawArrows(), { once: true });
-  if (!pad && c.fig !== "draw") { const wrap = h("div", { class: "fpicwrap" }, pic); wrap.append(sizeGrip(c, wrap, `photo ${n}`)); pic = wrap; }
-  return h("article", { class: "claim figcard media" + (pad ? " editing" : ""), "data-cid": c.id,
+  if (!pad && (c.fig !== "draw" || c.src)) { const wrap = h("div", { class: "fpicwrap" }, pic); wrap.append(sizeGrip(c, wrap, `${what.toLowerCase()} ${n}`, true)); pic = wrap; }
+  return cardW(h("article", { class: "claim figcard media" + (pad ? " editing" : ""), "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
     numButton(sec, c, "F" + n, `${what}, figure ${n}`),
     h("div", { class: "cbody" }, pic, capField(c, what.toLowerCase(), n)),
     h("button", { class: "tbtn x", "aria-label": `Delete ${what.toLowerCase()}`, title: `Delete ${what.toLowerCase()}`,
-      onclick: () => deleteCard(c, what + " deleted") }, "×"));
+      onclick: () => deleteCard(c, what + " deleted") }, "×")), !pad && c.dw);
 }
 
 // The photos inside a claim card, under its text: each as wide as it was made with its corner grip (else up to 300 px).
