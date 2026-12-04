@@ -67,12 +67,12 @@ export function citeChip(c, ev, k) {
   const mark = vs ? h("span", { class: "cite-mark venue" }, vs) : h("span", { class: "cite-mark" }, p.kind === "arxiv" ? "arXiv" : p.kind === "oa" ? "OpenAlex" : "DOI");
   const link = h("a", { href: m && m.url || p.url, target: "_blank", rel: "noopener",
       "aria-label": m ? `${m.title}, ${citeWho(m)} ${m.year}${ev.venue || m.venue ? ", " + (ev.venue || m.venue) : ""} (opens in a new tab)` : p.label },
-    mark, h("span", { class: "cite-who" }, ev.label || (m ? m.title || citeWho(m) : lookState.get(ev.src) === "busy" ? "Looking up…" : p.id)),
+    h("span", { class: "cite-who" }, ev.label || (m ? m.title || citeWho(m) : lookState.get(ev.src) === "busy" ? "Looking up…" : p.id)),
     m && h("span", { class: "cite-yr" }, m.year));
   link.draggable = false;
   const chip = h("span", { class: "cite" + (m || ev.label ? "" : " pending") + (ev.label ? " renamed" : ""), "data-src": ev.src, "data-cid": c.id,
       "data-g": ev.color || null, style: ev.color ? `--g:var(--g-${ev.color})` : null,
-      onpointerdown: e => citeDrag(e, c, ev, chip) }, link,
+      onpointerdown: e => citeDrag(e, c, ev, chip) }, mark, link,
     ev.note && h("span", { class: "cite-note" }, ev.note),
     h("button", { class: "cite-edit cite-color", "aria-label": "Group colour", title: "Colour: group this reference with others",
       onclick: e => openPalette(e.currentTarget, ev) }, h("i", {})),
@@ -85,7 +85,9 @@ export function citeChip(c, ev, k) {
   link.addEventListener("mouseenter", tip); link.addEventListener("focus", tip);
   link.addEventListener("mouseleave", hideTip); link.addEventListener("blur", hideTip);
   mark.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); hideTip(); refEl && refEl.classList.contains("on") && refEl.dataset.src === ev.src ? hideRef(true) : showRef(chip, ev, p, () => editVenue(c, ev, mark, m && venueShort(m.venue))); });
-  mark.title = "Details";
+  // The badge sits outside the link: on claude.ai a click inside a link opens it before the page can stop it.
+  mark.title = "Details and venue"; mark.tabIndex = 0; mark.setAttribute("role", "button");
+  mark.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mark.click(); } });
   chip.addEventListener("mouseleave", () => hideRef());
   return chip;
 }

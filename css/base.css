@@ -279,7 +279,8 @@ button{cursor:pointer}
 .cite button:hover{color:var(--missing)}
 .cite-mark.own{background:var(--ink-3)}
 .cite.idea .cite-name{display:inline-flex;align-items:center;min-width:0;padding:3px 4px 3px 7px;color:var(--ink)}
-.cite.idea>.cite-mark{align-self:center;margin-left:3px}
+.cite>.cite-mark{align-self:center;margin-left:3px}
+.cite>.cite-mark+a{padding-left:7px}
 .cite.idea .cite-who{font-style:normal;font-family:var(--body)}
 .cite-in.venue-in{width:110px;padding:3px 8px;font-size:11px;font-family:var(--mono)}
 .sugg .sg-idea{padding:6px 10px;border-top:1px solid var(--rule);color:var(--accent);font-size:12.5px;cursor:pointer}
