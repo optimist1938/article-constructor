@@ -54,6 +54,8 @@ export function outlineText(S) {
             "| " + c.cells[0].map(cell).join(" | ") + " |", "|" + c.cells[0].map(() => " --- |").join(""),
             ...c.cells.slice(1).map(r => "| " + r.map(cell).join(" | ") + " |"), "");
           if (c.view === "chart") out.push(`_Shown as a ${{ line: "line", dot: "dot" }[c.chart] || "bar"} chart._`, "");
+          if (c.mark) out.push(`_Status: ${c.mark}._`, "");
+          if (c.note) out.push(`_Comment:_ ${c.note}`, "");
           continue;
         }
         if (c.fig) {   // a photo or a drawing: its number and caption

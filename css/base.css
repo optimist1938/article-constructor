@@ -509,6 +509,10 @@ img.gone{min-height:48px;min-width:120px;background:repeating-linear-gradient(45
 .ffold[aria-expanded="true"] .tri{transform:rotate(90deg)}
 .ffold .fsum{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .figcard.folded .cbody{padding-top:5px}
+/* a table's own status (see figMeta in js/grid/sheet.js): "status" until one is chosen */
+.stat.none{color:var(--ink-3)}
+.stat.none i{border:1.5px solid var(--rule)}
+.figcard .fmeta{margin-top:0}
 /* the resize grip in a photo's corner (see sizeGrip in js/grid/media.js) */
 .fpicwrap{position:relative;display:inline-block;max-width:100%}
 .fpic.sized img{max-height:none}

@@ -3,7 +3,7 @@
 
 import { h, s, bubbleIcon, toast } from "./dom.js";
 import { store, act, undo } from "../state/store.js";
-import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid, parentOf, kidsOf, own } from "../state/model.js";
+import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid, parentOf, kidsOf, own, figLabel } from "../state/model.js";
 import { els, select, paintScope } from "./render.js";
 
 const scopeClaims = () => own(store.gapScope === "all" ? allClaims(store.S) : (secById(store.S, store.sel) || { claims: [] }).claims);
@@ -252,14 +252,16 @@ export function paintQueue() {
     h("button", { "aria-pressed": String(all), onclick: () => { store.gapScope = "all"; paintScope(); } }, `All · ${tot.missing + tot.shaky + tot.question}`));
   // Comments after the gaps: first those on the structure (a section's comment), then those on claims of any status.
   const onStructure = secs.filter(sec => (sec.note || "").trim() || sec.doubt);
-  const commented = secs.flatMap(sec => own(sec.claims).map((c, i) => ({ sec, c, n: i + 1 })).filter(x => (x.c.note || "").trim()));
+  // Tables' comments too, labelled T1, T2…
+  const commented = secs.flatMap(sec => [...own(sec.claims).map((c, i) => ({ sec, c, n: i + 1 })), ...sec.claims.filter(c => c.fig === "table").map(c => ({ sec, c, n: figLabel(S, c) }))]
+    .filter(x => (x.c.note || "").trim()));
   const comments = commented.length + onStructure.length ? [h("div", { class: "qgrp cmts" }, `Comments · ${commented.length + onStructure.length}`),
     ...onStructure.map(sec => h("button", { class: "qitem", onclick: () => { store.gapScope = "sec"; select(sec.id); } },
       h("span", { class: "rlab" }, labelOf(S, sec)),
       h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + ((sec.note || "").trim() || "Marked unsure")), (sec.doubt ? "Unsure · " : "Structure · ") + (sec.title || "Untitled")))),
     ...commented.map(({ sec, c, n }) => h("button", { class: "qitem", onclick: () => select(sec.id, c.id) },
-      h("span", { class: "rlab" }, all ? labelOf(S, sec) : n),
-      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + c.note), c.text || "(empty claim)")))] : [];
+      h("span", { class: "rlab" }, all && !c.fig ? labelOf(S, sec) : n),
+      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + c.note), c.fig ? c.caption || "Table" : c.text || "(empty claim)")))] : [];
   els.queue.replaceChildren(h("h2", {}, "Gaps"), h("div", { class: "qwhere" }, scopeName()), sw,
     h("p", {}, S.mode === "plan" ? "Claims still to be backed in your paper." : S.mode === "review" ? "Points the authors should answer, with what would fix each." : "Claims the paper supports weakly or not at all."),
     ...(here ? [...block("missing"), ...block("shaky"), ...block("question")] : [h("div", { class: "qnone" }, all ? "No shaky, missing or open claims." : "Nothing shaky, missing or open in this section.")]),

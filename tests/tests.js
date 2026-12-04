@@ -387,6 +387,24 @@ const tests = {
     card().querySelector(".ffold").click(); await frames();
     eq([t().fold, !!card().querySelector(".ftable")], [undefined, true], "opened again");
   },
+  "a table gets a status and a comment, and still is not counted as a claim": async () => {
+    await fresh();
+    const legend = $(".legend").textContent;
+    $("#add-fig").click(); await frames();
+    $(".figmenu .figitem").click(); await frames(); await frames();
+    const t = () => S().sections[0].claims.find(c => c.fig === "table"), card = () => $(`.claim[data-cid="${t().id}"]`);
+    eq([t().mark, card().querySelector(".fmeta .stat").textContent], [undefined, "status"], "no status at first");
+    for (const want of ["backed", "shaky", "missing", "question"]) { card().querySelector(".fmeta .stat").click(); await frames(); eq(t().mark, want, "click: " + want); }
+    eq(card().querySelector(".num").dataset.s, "question", "the number circle takes the colour");
+    card().querySelector(".fmeta .stat").click(); await frames();
+    assert(!("mark" in t()) && !card().querySelector(".num").dataset.s, "and around to no status again");
+    card().querySelector(".fmeta .stat").click(); await frames();
+    card().querySelector(".fmeta .cadd").click(); await frames();
+    const f = D.getElementById("cm-" + t().id); typeIn(f, "why do we need to fix that?"); f.dispatchEvent(new W.InputEvent("input", { bubbles: true })); await frames();
+    eq(t().note, "why do we need to fix that?", "the comment is kept with the table");
+    eq($(".legend").textContent, legend, "the claim counts did not change");
+    eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
+  },
   "double-click a section's name in the list to rename it": async () => {
     await fresh();
     $('.ritem[data-sid="s2"]').click(); await frames();

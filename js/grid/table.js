@@ -60,7 +60,7 @@ function trim(c) {
   return true;
 }
 
-export function tableCard(sec, c, numButton, deleteCard) {
+export function tableCard(sec, c, numButton, deleteCard, meta) {
   const S = store.S, n = figNo(S, c), rows = c.cells.length, cols = c.cells[0].length;
   const addRow = at => { act(() => c.cells.splice(at, 0, blank(cols))); };
   const addCol = at => { act(() => c.cells.forEach(r => r.splice(at, 0, ""))); };
@@ -128,7 +128,7 @@ export function tableCard(sec, c, numButton, deleteCard) {
   return h("article", { class: "claim figcard" + (c.fold ? " folded" : ""), "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
     numButton(sec, c, "T" + n, `Table ${n}`),
-    h("div", { class: "cbody" }, fold, !c.fold && (c.view === "chart" ? chartPart(c, n) : wrap), !c.fold && caption),
+    h("div", { class: "cbody" }, fold, !c.fold && (c.view === "chart" ? chartPart(c, n) : wrap), !c.fold && caption, meta?.meta, meta?.box),
     h("button", { class: "tbtn x", "aria-label": "Delete table", title: "Delete table", onclick: () => deleteCard(c, "Table deleted") }, "×"));
 }
 

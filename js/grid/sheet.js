@@ -48,7 +48,7 @@ export function paintMain(focusClaim) {
   const target = store.linkFor && sec.claims.find(c => c.id === store.linkFor);
   if (store.linkFor && !target) store.linkFor = null;
   const rows = [];
-  sec.claims.forEach((c, i) => { const r = rows.at(-1); (r && r.row === c.row ? r.items : (rows.push({ row: c.row, items: [] }), rows.at(-1).items)).push(c.link ? linkCard(sec, c) : c.fig === "table" ? tableCard(sec, c, numButton, deleteCard) : c.fig ? mediaCard(sec, c, numButton, deleteCard, () => paintMain()) : claimCard(sec, c, claimNo(sec, c) - 1)); });
+  sec.claims.forEach((c, i) => { const r = rows.at(-1); (r && r.row === c.row ? r.items : (rows.push({ row: c.row, items: [] }), rows.at(-1).items)).push(c.link ? linkCard(sec, c) : c.fig === "table" ? tableCard(sec, c, numButton, deleteCard, figMeta(c, "table")) : c.fig ? mediaCard(sec, c, numButton, deleteCard, () => paintMain()) : claimCard(sec, c, claimNo(sec, c) - 1)); });
   const claims = h("div", { class: "claims" + (store.linkFor ? " linking" : ""), id: "claims" }, ...rows.map(r => h("div", { class: "row" }, ...r.items)));
   const linkbar = target && h("div", { class: "linkbar", role: "status" },
     `${target.link ? labelOf(S, secById(S, target.link) || sec) : target.fig ? figLabel(S, target) : claimNo(sec, target)} follows from… click the number it rests on`,
@@ -118,6 +118,17 @@ function claimCard(sec, c, i) {
     h("button", { class: "tbtn x", "aria-label": "Delete claim", title: "Delete claim",
       onclick: () => deleteCard(c, "Claim deleted") }, "×"));
 }
+// A table's own status and its comment. The status is optional (`mark`): none → backed → shaky → missing → question
+// → none. It colours the card like a claim's, but a table is still not counted with the claims.
+function figMeta(c, what) {
+  const comment = commentBox(c, { id: "cm-" + c.id, label: `Comment on this ${what}`, placeholder: `What bothers you about this ${what}? @ mentions a paper or a section`,
+    title: `Comment on this ${what} (@ mentions a paper or a section)`, after: () => drawArrows() });
+  const marks = [undefined, ...STATUS], next = marks[(marks.indexOf(c.mark) + 1) % marks.length];
+  const stat = h("button", { class: "stat" + (c.mark ? "" : " none"), "data-s": c.mark || null,
+    title: `Mark this ${what}: ${c.mark ? SNAME[c.mark] : "no status"} → ${next ? SNAME[next] : "no status"}`,
+    onclick: () => act(() => { if (next) c.mark = next; else delete c.mark; }) }, h("i", {}), c.mark ? SNAME[c.mark] : "status");
+  return { meta: h("div", { class: "meta fmeta" }, stat, comment.add), box: comment.box };
+}
 // Delete a claim or a figure card, with the arrows to and from it. Undo brings it back.
 function deleteCard(c, msg) {
   const S = store.S, sec = S.sections.find(x => x.claims.includes(c)); if (!sec) return;
@@ -149,7 +160,7 @@ function figMenu(btn, sec) {
 function numButton(sec, c, label, aria) {
   const S = store.S, target = store.linkFor && claimRef(S, store.linkFor)?.c;
   const picked = target && target !== c && target.from.includes(c.id);
-  const status = c.link ? worstStatus(secById(S, c.link)?.claims || []) : c.status;
+  const status = c.link ? worstStatus(secById(S, c.link)?.claims || []) : c.fig ? c.mark : c.status;
   return h("button", { class: "num" + (picked ? " picked" : "") + (store.linkFor === c.id ? " target" : ""), "data-s": status || null, "data-n": c.id,
     "aria-label": aria,
     title: store.linkFor ? (store.linkFor === c.id ? "Done drawing arrows" : "Toggle: the card follows from this one") : "Click: draw arrows into this card · Drag: move the card",
