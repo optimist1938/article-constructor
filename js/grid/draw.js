@@ -92,7 +92,7 @@ export async function openDrawing(c, { fresh = false, paint } = {}) {
   const pad = h("div", { class: "drawpad", role: "group", "aria-label": "Drawing editor" }, h("div", { class: "drawwait" }, "Opening the drawing editor…"));
   const me = open = { cid: c.id, pad, paint, fresh, api: null, root: null, before: "" };
   paint?.();
-  requestAnimationFrame(() => pad.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  requestAnimationFrame(() => pad.scrollIntoView({ block: "center", behavior: "smooth" }));
   let lib;
   try { lib = await loadExcalidraw(); }
   catch (e) { close(me); toast("The drawing editor could not load. Check the connection and try again."); return; }
