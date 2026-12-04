@@ -473,3 +473,33 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 .ctip{position:fixed;z-index:70;pointer-events:none;background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:7px;padding:6px 9px;font-size:12.5px;line-height:1.45;
   box-shadow:0 8px 22px rgba(10,14,25,.16);opacity:0;transition:opacity .08s}
 .ctip.on{opacity:1}
+/* photos and drawings (see js/grid/media.js, js/grid/draw.js) */
+.fpic{display:block;width:100%;border:0;padding:0;background:none;text-align:left;cursor:zoom-in;touch-action:none}
+.fpic.draw{cursor:pointer}
+.fpic img,.cimgpic img{display:block;max-width:100%;height:auto;border-radius:6px;background:var(--wash)}
+.fpic img{max-height:440px;width:auto;object-fit:contain}
+.fpic.draw img{background:none}
+.fpic.empty{border:1.5px dashed var(--rule);border-radius:8px;padding:26px 12px;color:var(--ink-3);font-size:13.5px;text-align:center}
+.fpic:focus-visible,.cimgpic:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:7px}
+img.gone{min-height:48px;min-width:120px;background:repeating-linear-gradient(45deg,var(--wash) 0 6px,transparent 6px 12px)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .fpic.draw img{filter:invert(.93) hue-rotate(180deg)}}
+:root[data-theme="dark"] .fpic.draw img{filter:invert(.93) hue-rotate(180deg)}
+.cimgs{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 3px}
+.cimg{position:relative}
+.cimgpic{display:block;border:0;padding:0;background:none;cursor:zoom-in;touch-action:none}
+.cimgpic img{height:76px;width:auto;max-width:180px;object-fit:cover}
+.cimgx{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;border:1px solid var(--rule);background:var(--sheet);color:var(--ink-3);
+  font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
+.cimg:hover .cimgx,.cimgx:focus-visible{opacity:1}
+@media (hover:none){.cimgx{opacity:.8}}
+.cimg.dragging{opacity:.3}
+.cimg.ghost{width:auto!important}
+.claim.dropin{outline:2px dashed var(--accent);outline-offset:3px}
+.lightbox{position:fixed;inset:0;z-index:90;display:grid;place-items:center;align-content:center;gap:10px;background:rgba(10,12,18,.84);cursor:zoom-out;padding:3vh 3vw}
+.lightbox img{max-width:94vw;max-height:86vh;border-radius:4px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.lbcap{color:#eee;font-size:14px;max-width:80ch;text-align:center}
+.drawpad{position:fixed;inset:0;z-index:95;background:var(--sheet)}
+.drawwait{display:grid;place-items:center;height:100%;color:var(--ink-3)}
+body.drawing{overflow:hidden}
+.drawdone{border:0;border-radius:8px;padding:0 16px;height:36px;background:var(--color-primary,#6965db);color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+.drawdone:hover{filter:brightness(1.08)}

@@ -5,9 +5,11 @@ import { SCHEMA_VERSION } from "../state/schema.js";
 import { richMd, richOf, richPlain } from "../ui/richtext.js";
 import { citeWho } from "../refs/parse.js";
 
-// The map as the text of a .json file. `savedAt` records when it was exported.
-export function exportText(S) {
+// The map as the text of a .json file. `savedAt` records when it was exported. `files` ({ id: data URL }, see
+// storage/blobs.js) carries the photos and drawings, so the file is complete on its own.
+export function exportText(S, files) {
   const out = { schemaVersion: SCHEMA_VERSION, ...JSON.parse(JSON.stringify(S)), savedAt: new Date().toISOString() };
+  if (files && Object.keys(files).length) out.files = files;
   return JSON.stringify(out, null, 2) + "\n";
 }
 
@@ -53,8 +55,13 @@ export function outlineText(S) {
           if (c.view === "chart") out.push(`_Shown as a ${{ line: "line", dot: "dot" }[c.chart] || "bar"} chart._`, "");
           continue;
         }
+        if (c.fig) {   // a photo or a drawing: its number and caption
+          out.push("", `${figLabel(S, c)}. ${c.fig === "draw" ? "Drawing" : "Photo"}${c.caption ? ": " + c.caption : ""}`, "");
+          continue;
+        }
         out.push(`- [${SNAME[c.status]}] ${richMd(richOf(c, "html", "text"))}${c.where ? ` (${c.where})` : ""}`);
         for (const ev of c.evidence) out.push(`  - ${ev.meta ? `${citeWho(ev.meta)} ${ev.meta.year}, "${ev.meta.title}"${ev.meta.venue ? ", " + ev.meta.venue : ""}, ` : ""}${ev.idea ? "Idea: " : ""}${ev.src}${ev.venue ? " (" + ev.venue + ")" : ""}${ev.note ? " · " + ev.note : ""}`);
+        if (c.images?.length) out.push(`  - ${c.images.length === 1 ? "a photo" : c.images.length + " photos"}${c.images.some(p => p.caption) ? ": " + c.images.map(p => p.caption).filter(Boolean).join("; ") : ""}`);
         if (c.fix) out.push(`  - would fix it: ${c.fix}`);
         if (c.note) out.push(`  - comment: ${c.note}`);
         for (const r of c.noteRefs || []) out.push(`    - @${r.at}: ${r.meta ? `"${r.meta.title}", ` : ""}${r.src}`);

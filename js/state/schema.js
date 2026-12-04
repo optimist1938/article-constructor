@@ -65,8 +65,10 @@ export function validate(S) {
       if (typeof c.id !== "string" || !c.id) err.push(`${cw}: missing id`);
       else if (claimIds.has(c.id)) err.push(`${cw}: id "${c.id}" is used twice`); else claimIds.add(c.id);
       if (c.fig != null) {
-        if (c.fig !== "table") err.push(`${cw}: fig should be "table"`);
-        else if (!Array.isArray(c.cells) || !c.cells.length || !c.cells.every(r => Array.isArray(r) && r.length && r.length === c.cells[0].length && r.every(x => typeof x === "string")))
+        if (!["table", "image", "draw"].includes(c.fig)) err.push(`${cw}: fig should be "table", "image" or "draw"`);
+        else if (c.fig === "image" && (typeof c.src !== "string" || !c.src)) err.push(`${cw}: a photo needs src`);
+        else if (c.fig === "draw" && [c.src, c.scene].some(x => x != null && typeof x !== "string")) err.push(`${cw}: src and scene should be file ids`);
+        else if (c.fig === "table" && (!Array.isArray(c.cells) || !c.cells.length || !c.cells.every(r => Array.isArray(r) && r.length && r.length === c.cells[0].length && r.every(x => typeof x === "string"))))
           err.push(`${cw}: cells should be rows of text, all of the same length`);
         if (c.view != null && c.view !== "chart") err.push(`${cw}: view should be "chart"`);
         if (c.chart != null && !["bar", "line", "dot"].includes(c.chart)) err.push(`${cw}: chart should be "bar", "line" or "dot"`);
@@ -80,6 +82,7 @@ export function validate(S) {
       else c.evidence.forEach((e, k) => { if (!e || typeof e.src !== "string" || !e.src) err.push(`${cw}, source ${k + 1}: missing src`); });
       if (c.from != null && !(Array.isArray(c.from) && c.from.every(x => typeof x === "string"))) err.push(`${cw}: from should be a list of claim ids`);
       if (c.noteRefs != null && !(Array.isArray(c.noteRefs) && c.noteRefs.every(r => r && typeof r.src === "string" && typeof r.at === "string"))) err.push(`${cw}: noteRefs should be a list of { src, at }`);
+      if (c.images != null && !(Array.isArray(c.images) && c.images.every(p => p && typeof p.src === "string" && p.src))) err.push(`${cw}: images should be a list of { src }`);
       if (c.row != null && !Number.isInteger(c.row)) err.push(`${cw}: row should be a whole number`);
     });
   });

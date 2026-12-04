@@ -50,11 +50,12 @@ export function labelOf(S, sec) {
 // a claim with `link: <subsection id>` (id "L" + that id) so it can be dragged and joined by arrows like a claim; it
 // has no text, status or sources of its own and is not counted. syncLinks keeps the blocks in step with the subsections.
 export const own = list => list.filter(c => !c.link && !c.fig);
-// Figures: a card with `fig` ("table" for now) holds a figure of the paper instead of a claim. It sits among the
-// claim cards, moves and takes arrows like one, but has no status and is not counted. Tables are numbered across the
-// whole paper in reading order: T1, T2…
-export const figNo = (S, c) => allClaims(S).filter(x => x.fig === c.fig).indexOf(c) + 1;
-export const figLabel = (S, c) => "T" + figNo(S, c);
+// Figures: a card with `fig` holds a figure of the paper instead of a claim: "table", "image" (a photo) or "draw"
+// (a drawing). It sits among the claim cards, moves and takes arrows like one, but has no status and is not counted.
+// Numbered across the whole paper in reading order: tables T1, T2…; photos and drawings together F1, F2…
+const figKind = c => c.fig === "table" ? "T" : "F";
+export const figNo = (S, c) => allClaims(S).filter(x => x.fig && figKind(x) === figKind(c)).indexOf(c) + 1;
+export const figLabel = (S, c) => figKind(c) + figNo(S, c);
 export const linkId = sub => "L" + sub.id;
 export function syncLinks(S) {
   const gone = new Set();

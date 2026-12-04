@@ -11,6 +11,8 @@ import { sourceInput, mentionInput } from "../refs/suggest.js";
 import { startDrag, dragState } from "./drag.js";
 import { drawArrows, watchClaims } from "./arrows.js";
 import { tableCard, addTable } from "./table.js";
+import { mediaCard, photoStrip, pickPhotos } from "./media.js";
+import { newDrawing } from "./draw.js";
 import { deleteSection, addSubsection } from "../ui/panels.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
 
@@ -46,12 +48,12 @@ export function paintMain(focusClaim) {
   const target = store.linkFor && sec.claims.find(c => c.id === store.linkFor);
   if (store.linkFor && !target) store.linkFor = null;
   const rows = [];
-  sec.claims.forEach((c, i) => { const r = rows.at(-1); (r && r.row === c.row ? r.items : (rows.push({ row: c.row, items: [] }), rows.at(-1).items)).push(c.link ? linkCard(sec, c) : c.fig ? tableCard(sec, c, numButton, deleteCard) : claimCard(sec, c, claimNo(sec, c) - 1)); });
+  sec.claims.forEach((c, i) => { const r = rows.at(-1); (r && r.row === c.row ? r.items : (rows.push({ row: c.row, items: [] }), rows.at(-1).items)).push(c.link ? linkCard(sec, c) : c.fig === "table" ? tableCard(sec, c, numButton, deleteCard) : c.fig ? mediaCard(sec, c, numButton, deleteCard, () => paintMain()) : claimCard(sec, c, claimNo(sec, c) - 1)); });
   const claims = h("div", { class: "claims" + (store.linkFor ? " linking" : ""), id: "claims" }, ...rows.map(r => h("div", { class: "row" }, ...r.items)));
   const linkbar = target && h("div", { class: "linkbar", role: "status" },
     `${target.link ? labelOf(S, secById(S, target.link) || sec) : target.fig ? figLabel(S, target) : claimNo(sec, target)} follows from… click the number it rests on`,
     h("button", { onclick: () => { store.linkFor = null; paintMain(); } }, "Done"));
-  const hint = sec.claims.length > 1 && !store.linkFor && h("div", { class: "hint" }, "Click a number to draw arrows into it from the claims it rests on. Drag a number to move the card: beside another card, or onto its own line.");
+  const hint = sec.claims.length > 1 && !store.linkFor && h("div", { class: "hint" }, "Click a number to draw arrows into it from the claims it rests on. Drag a number to move the card: beside another card, or onto its own line. Drop photos anywhere, or onto a claim.");
   els.main.replaceChildren(h("section", { class: "sheet", "aria-label": sec.title || "Section" },
     h("div", { class: "shead" },
       h("div", { class: "slab", "aria-hidden": "true" }, sec.kind === "main" ? "§" + labelOf(S, sec) : labelOf(S, sec)),
@@ -69,7 +71,7 @@ export function paintMain(focusClaim) {
         act(() => sec.claims.push({ id, status: "backed", text: "", evidence: [], note: "", from: [], row: sec.claims.length ? sec.claims.at(-1).row + 1 : 0 }));
         focusField(id);
       } }, "+ Add claim"),
-      h("button", { class: "add fig", id: "add-fig", "aria-haspopup": "menu", title: "Add a table (more kinds of figures to come)",
+      h("button", { class: "add fig", id: "add-fig", "aria-haspopup": "menu", title: "Add a table, a drawing or a photo",
         onclick: e => figMenu(e.currentTarget, sec) }, "+ Figure"))));
   watchClaims(claims);
   if (focusClaim) focusField(focusClaim);
@@ -91,6 +93,7 @@ function claimCard(sec, c, i) {
     num,
     h("div", { class: "cbody" },
       text,
+      photoStrip(sec, c),
       h("div", { class: "meta" },
         h("button", { class: "stat", "data-s": c.status, title: "Change status: backed → shaky → missing → question (an open decision)",
           onclick: () => act(() => { c.status = STATUS[(STATUS.indexOf(c.status) + 1) % STATUS.length]; }) }, h("i", {}), SNAME[c.status]),
@@ -117,7 +120,7 @@ function deleteCard(c, msg) {
   act(() => { sec.claims.splice(sec.claims.indexOf(c), 1); for (const x of allClaims(S)) if (x.from) x.from = x.from.filter(id => id !== c.id); });
   toast(msg, "Undo", () => undo());
 }
-// "+ Figure": a small menu of the kinds of figure a section can hold. Only tables, for now.
+// "+ Figure": a small menu of the kinds of figure a section can hold.
 function figMenu(btn, sec) {
   document.querySelector(".figmenu")?.remove();
   const close = () => { menu.remove(); removeEventListener("pointerdown", away, true); removeEventListener("keydown", key, true); };
@@ -126,7 +129,9 @@ function figMenu(btn, sec) {
   const item = (label, hint, run) => h("button", { class: "figitem", role: "menuitem", onclick: () => { close(); run(); } },
     h("span", {}, label), h("span", { class: "fighint" }, hint));
   const menu = h("div", { class: "figmenu", role: "menu", "aria-label": "Add a figure" },
-    item("Table", "or paste cells from a spreadsheet", () => addTable(sec)));
+    item("Table", "or paste cells from a spreadsheet", () => addTable(sec)),
+    item("Drawing", "or drop an .excalidraw file on the page", () => newDrawing(sec)),
+    item("Photo", "or drop or paste one anywhere", () => pickPhotos(sec)));
   document.body.append(menu);
   const r = btn.getBoundingClientRect();
   menu.style.left = Math.min(r.left, innerWidth - menu.offsetWidth - 8) + "px";

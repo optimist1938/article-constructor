@@ -279,6 +279,50 @@ const tests = {
     eq([t().view, t().chart], [undefined, "dot"], "back to the table, keeping the kind of chart");
     assert(card().querySelector(".ftable"), "the cells are shown again");
   },
+  "photos: dropped into a claim or between cards, dragged out and in, carried by an export": async () => {
+    await fresh();
+    // A big picture, made here: 2600×1300.
+    const cv = D.createElement("canvas"); cv.width = 2600; cv.height = 1300; cv.getContext("2d").fillRect(0, 0, 50, 50);
+    const file = new W.File([await new Promise(ok => cv.toBlob(ok, "image/png"))], "shot.png", { type: "image/png" });
+    const dropAt = async (x, y) => {
+      const dt = new W.DataTransfer(); dt.items.add(file);
+      for (const t of ["dragover", "drop"]) D.elementFromPoint(x, y).dispatchEvent(new W.DragEvent(t, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+      for (let i = 0; i < 100 && !$(".toast") ; i++) await tick(10);
+      for (let i = 0; i < 200 && $(".toast"); i++) await tick(20);
+      await frames();
+    };
+    $('.claim[data-cid="b"]').scrollIntoView({ block: "center" }); await frames();
+    let p = center($('.claim[data-cid="b"]')); await dropAt(p.x, p.y);
+    eq(claim("b").images?.length, 1, "dropped onto claim B: the photo is inside it");
+    const ph = claim("b").images[0];
+    eq([ph.w, ph.h, !!ph.thumb], [2000, 1000, true], "shrunk to 2000 px on its long side, with a small copy for the card");
+    assert(!JSON.stringify(S()).includes("data:"), "the map holds the photo's id, not the picture");
+    await tick(100);
+    eq($('.claim[data-cid="b"] .cimg img').naturalWidth, 800, "the card shows the small copy");
+    // Out of the claim, below the last card: a card of its own, numbered F1.
+    await drag($('.claim[data-cid="b"] .cimgpic'), () => { const r = $$("#claims > .row").at(-1).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom + 14 }; });
+    const card = () => S().sections[0].claims.find(c => c.fig === "image");
+    assert(card() && !claim("b").images, "dragged out: a photo card, and claim B has none left");
+    eq([card().row, S().sections[0].claims.at(-1) === card(), $(`.claim[data-cid="${card().id}"] .num`).textContent], [3, true, "F1"], "on its own line at the end, as F1");
+    // The card by its picture onto claim A: inside A again.
+    const id = card().id;
+    await drag($(`.claim[data-cid="${id}"] .fpic`), () => center($('.claim[data-cid="a"]')));
+    assert(!card() && claim("a").images?.length === 1 && claim("a").images[0].src === ph.src, "the card went into claim A");
+    eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
+    // Export carries the picture; import brings it back.
+    const text = ac.exportText(S(), await ac.packBlobs(S())), ex = JSON.parse(text);
+    assert(ex.files && ex.files[ph.src]?.startsWith("data:image/") && ex.files[ph.thumb]?.startsWith("data:image/"), "the exported file holds the picture and its small copy");
+    const back = ac.importText(text); await tick(200); await frames();
+    assert(back && !S().files && claim("a").images[0].src === ph.src, "imported: the map points at the same picture");
+    // Starting again keeps the files the maps use (the cleanup at start-up lets go only of unused ones).
+    await loadApp(); ac.openMap(back); await frames();
+    const im = $('.claim[data-cid="a"] .cimg img');
+    for (let i = 0; i < 100 && !im.src && !im.classList.contains("gone"); i++) await tick(20);
+    const w = await new Promise(ok => { const x = new W.Image(); x.loading = "eager"; x.onload = () => ok(x.naturalWidth); x.onerror = () => ok(0); x.src = im.src || "about:blank"; });
+    eq(w, 800, "after a restart the photo is still there");
+    // Nothing of the drawing editor is loaded until a drawing is opened.
+    assert(!W.performance.getEntriesByType("resource").some(e => /excalidraw/i.test(e.name)), "the drawing editor is not loaded with the page");
+  },
   "double-click a section's name in the list to rename it": async () => {
     await fresh();
     $('.ritem[data-sid="s2"]').click(); await frames();

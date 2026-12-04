@@ -12,6 +12,7 @@ import { blankMap, parseMap, migrate } from "./state/schema.js";
 import * as local from "./storage/local.js";
 import { exportText, fileNameFor, download, pickFile, outlineText } from "./storage/file.js";
 import { mapParam, fetchMapText } from "./storage/url.js";
+import { packBlobs, unpackBlobs, sweepBlobs } from "./storage/blobs.js";
 import { els, buildShell, renderAll } from "./ui/render.js";
 import { secById } from "./state/model.js";
 
@@ -45,9 +46,13 @@ function addAndOpen(S, extra) {
   return id;
 }
 // Text of a .json map -> a new map in this browser, opened. Returns its id, or null (and says why).
+// Photos and drawings carried in the file (`files`) are put back into this browser; the map shows them once they are in.
 export function importText(text, extra) {
   let S; try { S = parseMap(text); } catch (e) { toast(e.message); return null; }
-  return addAndOpen(S, extra);
+  const files = S.files; delete S.files;
+  const id = addAndOpen(S, extra);
+  if (id && files) unpackBlobs(files).then(() => renderAll(), () => toast("Some photos in the file could not be read"));
+  return id;
 }
 async function exampleMap() {
   const inline = document.getElementById("example-map");   // the single-file copy carries the example inside it
@@ -65,7 +70,8 @@ async function openFromUrl(url) {
 }
 async function reloadFromUrl(url, id) {
   try {
-    const S = parseMap(await fetchMapText(url));
+    const S = parseMap(await fetchMapText(url)), files = S.files; delete S.files;
+    if (files) await unpackBlobs(files);
     local.saveMap(id, S, { source: url }); openMap(id); toast("Reloaded from the address");
   } catch (e) { toast("Could not reload: " + e.message); }
 }
@@ -99,7 +105,7 @@ function mapsDialog() {
     h("p", { class: "fine" }, "Maps are kept in this browser only. Export a map to keep it as a file or to share it."));
 }
 async function importFile() { const text = await pickFile(); if (text != null && importText(text)) toast("Map imported"); }
-function exportFile() { local.flush(); download(fileNameFor(store.S), exportText(store.S)); }
+async function exportFile() { local.flush(); download(fileNameFor(store.S), exportText(store.S, await packBlobs(store.S))); }
 function outline() {
   const text = outlineText(store.S);
   const fallback = () => {
@@ -141,10 +147,13 @@ async function start() {
   addAndOpen((await exampleMap()) || blankMap());
 }
 // The test page (tests/index.html) opens the app with ?store=test and drives it through this handle.
-if (local.storePrefix === "ac-test:") window.__ac = { store, act, undo, redo, load, migrate, exportText, importText, local, openMap, get mapId() { return mapId; } };
+if (local.storePrefix === "ac-test:") window.__ac = { store, act, undo, redo, load, migrate, exportText, importText, local, openMap, packBlobs, get mapId() { return mapId; } };
 function openHashSection() {
   const id = decodeURIComponent(location.hash.slice(1));
   if (id && store.S && secById(store.S, id)) { store.gapScope = "sec"; store.sel = id; renderAll(); }
 }
 addEventListener("hashchange", openHashSection);
 window.__acReady = start().catch(e => { console.error(e); addAndOpen(blankMap()); }).then(openHashSection);
+// Photos and drawings that no map in this browser uses any more (their map or card was deleted) are let go, once
+// the app has started; never while it runs, so undo can still bring them back.
+window.__acReady.then(() => { local.flush(); return sweepBlobs([store.S, ...local.listMaps().map(m => local.getMap(m.id))].filter(Boolean)); }).catch(() => {});
