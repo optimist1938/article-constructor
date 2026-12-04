@@ -123,6 +123,14 @@ PATCHES = [
     ('href: ownFile("ex/index.css")', f'href: "{EX}/dist/prod/index.css"'),
     ('import(ownFile("ex/m/react@19.1.0/index.js")), import(ownFile("ex/m/react-dom@19.1.0/client/index.js")), import(ownFile("ex/m/@excalidraw/excalidraw@0.18.0/index.js"))',
      f'import("https://esm.sh/react@19.1.0"), import("https://esm.sh/react-dom@19.1.0/client?{DEPS}"), import("{EX}?bundle&{DEPS}")'),
+    # Typst (formulas) from jsDelivr, as in js/ui/math.js (the artifact serves the compiler and fonts itself).
+    ('    const fonts = ["typst/NewCMMath-Regular.otf", "typst/NewCM10-Regular.otf", "typst/PatrickHand.ttf"].map(ownFile);\n'
+     '    $typst.setCompilerInitOptions({ beforeBuild: [loadFonts(fonts, { assets: false })], getModule: () => ownFile("typst/compiler.wasm") });\n'
+     '    $typst.setRendererInitOptions({ getModule: () => ownFile("typst/renderer.wasm") });\n',
+     '    const cdn = "https://cdn.jsdelivr.net/npm/@myriaddreamin/";\n'
+     '    $typst.setCompilerInitOptions({ beforeBuild: [loadFonts(["https://cdn.jsdelivr.net/fontsource/fonts/patrick-hand@5.3.0/latin-400-normal.ttf"])],\n'
+     '      getModule: () => cdn + "typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm" });\n'
+     '    $typst.setRendererInitOptions({ getModule: () => cdn + "typst-ts-renderer@0.7.0/pkg/typst_ts_renderer_bg.wasm" });\n'),
     # Saves: wait a little longer between them (the free plan allows about 20,000 writes a day).
     ('clearTimeout(saveTimer); saveTimer = setTimeout(saveY, 900);', 'clearTimeout(saveTimer); saveTimer = setTimeout(saveY, 1500);'),
     ('if (!maxTimer) maxTimer = setTimeout(saveY, 4000);', 'if (!maxTimer) maxTimer = setTimeout(saveY, 6000);'),

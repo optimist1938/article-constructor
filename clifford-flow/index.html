@@ -501,7 +501,7 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 .pal.none::after{transform:rotate(-45deg)}
 .mention[data-g]{color:var(--g);background:color-mix(in srgb, var(--g) 14%, transparent)}
 .cfield{min-width:0;font-size:13.5px;line-height:1.45;color:var(--ink);padding:1px 0;min-height:1.4em;white-space:pre-wrap;overflow-wrap:break-word;cursor:text}
-.cfield:empty::before{content:attr(data-ph);color:var(--ink-3);pointer-events:none}
+.cfield:empty::before{content:attr(data-ph);color:var(--ink-3);opacity:.75;font-style:italic;pointer-events:none}
 .cfield:focus{outline:none}
 .comment:focus-within{border-color:var(--accent)}
 .cdel{border:0;background:none;color:var(--ink-3);padding:0 4px;font-size:14px;line-height:1.3;opacity:0;transition:opacity .12s}
@@ -1007,9 +1007,10 @@ const handLook = () => document.documentElement.dataset.skin === "sketch";
 let typst = null, typstFailed = false, mathQueue = Promise.resolve();
 function typstCompiler() {
   if (!typst) typst = import(TYPST_LIB).then(({ $typst, loadFonts }) => {
-    const fonts = ["typst/NewCMMath-Regular.otf", "typst/NewCM10-Regular.otf", "typst/PatrickHand.ttf"].map(ownFile);
-    $typst.setCompilerInitOptions({ beforeBuild: [loadFonts(fonts, { assets: false })], getModule: () => ownFile("typst/compiler.wasm") });
-    $typst.setRendererInitOptions({ getModule: () => ownFile("typst/renderer.wasm") });
+    const cdn = "https://cdn.jsdelivr.net/npm/@myriaddreamin/";
+    $typst.setCompilerInitOptions({ beforeBuild: [loadFonts(["https://cdn.jsdelivr.net/fontsource/fonts/patrick-hand@5.3.0/latin-400-normal.ttf"])],
+      getModule: () => cdn + "typst-ts-web-compiler@0.7.0/pkg/typst_ts_web_compiler_bg.wasm" });
+    $typst.setRendererInitOptions({ getModule: () => cdn + "typst-ts-renderer@0.7.0/pkg/typst_ts_renderer_bg.wasm" });
     return $typst;
   }).catch(e => { typstFailed = true; throw e; });
   return typst;
@@ -2187,7 +2188,7 @@ function paintMain(focusClaim) {
 
   // A comment on the structure: should this be a section of its own, merged, moved? Same bubble as a claim's comment.
   const structure = commentBox(sec, { id: "scm-" + sec.id, label: "Comment on the structure",
-    placeholder: sec.doubt ? "Why are you unsure about this section? @ mentions a section or a paper" : "Question the structure: should this be its own section, merged, moved? @ mentions a section or a paper",
+    placeholder: sec.doubt ? "Why unsure?" : "Comment on the structure",
     title: "Comment on the structure: should this be a section of its own, merged, moved? (@ mentions a section or a paper)",
     after: () => { paintRail(); paintQueue(); }, sections: "first" });
   const kindSel = h("select", { id: "kind-" + sec.id, "aria-label": "Section kind", onchange: e => act(() => { sec.kind = e.target.value; }) },
@@ -2710,7 +2711,7 @@ function toggleDoubt(sec) {
 // A table's own status and its comment. The status is optional (`mark`): none → backed → shaky → missing → question
 // → none. It colours the card like a claim's, but a table is still not counted with the claims.
 function figMeta(c, what) {
-  const comment = commentBox(c, { label: `Comment on this ${what}`, placeholder: `What bothers you about this ${what}? @ mentions a paper or a section`,
+  const comment = commentBox(c, { label: `Comment on this ${what}`, placeholder: "Comment",
     title: `Comment on this ${what} (@ mentions a paper or a section)` });
   const marks = [undefined, ...STATUS], next = marks[(marks.indexOf(c.mark) + 1) % marks.length];
   const stat = h("button", { class: "stat" + (c.mark ? "" : " none"), "data-s": c.mark || null,
@@ -2719,7 +2720,7 @@ function figMeta(c, what) {
   return { meta: h("div", { class: "meta fmeta" }, stat, comment.add), box: comment.box };
 }
 function commentBox(c, opt = {}) {
-  const { id = "cm-" + c.id, label = "Comment on this claim", placeholder = "What bothers you about this claim? @ mentions a paper or a section",
+  const { id = "cm-" + c.id, label = "Comment on this claim", placeholder = "Comment",
     title = "Comment: what bothers you about this claim (@ mentions a paper or a section)", after = () => { paintQueue(); drawArrows(); }, sections = true } = opt;
   const has = () => !!(c.note || "").trim();
   const field = h("div", { id, class: "cfield", contenteditable: "true", role: "textbox", "aria-multiline": "true",

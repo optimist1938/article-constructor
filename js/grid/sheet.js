@@ -32,7 +32,7 @@ export function paintMain(focusClaim) {
 
   // A comment on the structure: should this be a section of its own, merged, moved? Same bubble as a claim's comment.
   const structure = commentBox(sec, { id: "scm-" + sec.id, label: "Comment on the structure",
-    placeholder: sec.doubt ? "Why are you unsure about this section? @ mentions a section or a paper" : "Question the structure: should this be its own section, merged, moved? @ mentions a section or a paper",
+    placeholder: sec.doubt ? "Why unsure?" : "Comment on the structure",
     title: "Comment on the structure: should this be a section of its own, merged, moved? (@ mentions a section or a paper)",
     after: () => { paintRail(); paintQueue(); }, sections: "first" });
 
@@ -89,7 +89,7 @@ function claimCard(sec, c, i) {
   // Premises in other sections show as "← §2.3" links.
   const external = c.from.map(id => claimRef(S, id)).filter(r => r && r.sec !== sec);
   const open = openDetails.has(c.id);
-  const comment = commentBox(c, { id: "cm-" + c.id, label: "Comment on this claim", placeholder: "What bothers you about this claim? @ mentions a paper or a section",
+  const comment = commentBox(c, { id: "cm-" + c.id, label: "Comment on this claim", placeholder: "Comment",
     title: "Comment: what bothers you about this claim (@ mentions a paper or a section)", after: () => { paintQueue(); drawArrows(); } });
   const openIt = focusKey => { openDetails.add(c.id); paintMain(); requestAnimationFrame(() => document.getElementById(focusKey + "-" + c.id)?.focus()); };
   return h("article", { class: "claim", "data-cid": c.id,
@@ -121,7 +121,7 @@ function claimCard(sec, c, i) {
 // A table's own status and its comment. The status is optional (`mark`): none → backed → shaky → missing → question
 // → none. It colours the card like a claim's, but a table is still not counted with the claims.
 function figMeta(c, what) {
-  const comment = commentBox(c, { id: "cm-" + c.id, label: `Comment on this ${what}`, placeholder: `What bothers you about this ${what}? @ mentions a paper or a section`,
+  const comment = commentBox(c, { id: "cm-" + c.id, label: `Comment on this ${what}`, placeholder: "Comment",
     title: `Comment on this ${what} (@ mentions a paper or a section)`, after: () => drawArrows() });
   const marks = [undefined, ...STATUS], next = marks[(marks.indexOf(c.mark) + 1) % marks.length];
   const stat = h("button", { class: "stat" + (c.mark ? "" : " none"), "data-s": c.mark || null,
