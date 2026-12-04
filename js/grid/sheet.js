@@ -2,7 +2,7 @@
 
 import { h, toast, bubbleIcon } from "../ui/dom.js";
 import { store, act, changed, undo, snapshot, endTyping } from "../state/store.js";
-import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf, parentOf, own, counts, claimNo, worstStatus, secName } from "../state/model.js";
+import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf, parentOf, own, counts, claimNo, worstStatus, secName, figLabel } from "../state/model.js";
 import { richField, richOf, plainField } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
 import { mathField } from "../ui/math.js";
@@ -10,6 +10,7 @@ import { citeBlock, showTip, hideTip, hideRef } from "../refs/chips.js";
 import { sourceInput, mentionInput } from "../refs/suggest.js";
 import { startDrag, dragState } from "./drag.js";
 import { drawArrows, watchClaims } from "./arrows.js";
+import { tableCard, addTable } from "./table.js";
 import { deleteSection, addSubsection } from "../ui/panels.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
 
@@ -45,10 +46,10 @@ export function paintMain(focusClaim) {
   const target = store.linkFor && sec.claims.find(c => c.id === store.linkFor);
   if (store.linkFor && !target) store.linkFor = null;
   const rows = [];
-  sec.claims.forEach((c, i) => { const r = rows.at(-1); (r && r.row === c.row ? r.items : (rows.push({ row: c.row, items: [] }), rows.at(-1).items)).push(c.link ? linkCard(sec, c) : claimCard(sec, c, claimNo(sec, c) - 1)); });
+  sec.claims.forEach((c, i) => { const r = rows.at(-1); (r && r.row === c.row ? r.items : (rows.push({ row: c.row, items: [] }), rows.at(-1).items)).push(c.link ? linkCard(sec, c) : c.fig ? tableCard(sec, c, numButton, deleteCard) : claimCard(sec, c, claimNo(sec, c) - 1)); });
   const claims = h("div", { class: "claims" + (store.linkFor ? " linking" : ""), id: "claims" }, ...rows.map(r => h("div", { class: "row" }, ...r.items)));
   const linkbar = target && h("div", { class: "linkbar", role: "status" },
-    `${target.link ? labelOf(S, secById(S, target.link) || sec) : claimNo(sec, target)} follows from… click the number it rests on`,
+    `${target.link ? labelOf(S, secById(S, target.link) || sec) : target.fig ? figLabel(S, target) : claimNo(sec, target)} follows from… click the number it rests on`,
     h("button", { onclick: () => { store.linkFor = null; paintMain(); } }, "Done"));
   const hint = sec.claims.length > 1 && !store.linkFor && h("div", { class: "hint" }, "Click a number to draw arrows into it from the claims it rests on. Drag a number to move the card: beside another card, or onto its own line.");
   els.main.replaceChildren(h("section", { class: "sheet", "aria-label": sec.title || "Section" },
@@ -62,11 +63,14 @@ export function paintMain(focusClaim) {
         h("button", { class: "ibtn danger", onclick: () => deleteSection(sec) }, "Delete"))),
     h("div", { class: "purposebox" }, h("label", { onclick: () => purpose.focus() }, "Point"), purpose, structure.add, structure.box),
     linkbar, claims, hint,
-    h("button", { class: "add", id: "add-claim", onclick: () => {
-      const id = uid("c");
-      act(() => sec.claims.push({ id, status: "backed", text: "", evidence: [], note: "", from: [], row: sec.claims.length ? sec.claims.at(-1).row + 1 : 0 }));
-      focusField(id);
-    } }, "+ Add claim")));
+    h("div", { class: "addrow" },
+      h("button", { class: "add", id: "add-claim", onclick: () => {
+        const id = uid("c");
+        act(() => sec.claims.push({ id, status: "backed", text: "", evidence: [], note: "", from: [], row: sec.claims.length ? sec.claims.at(-1).row + 1 : 0 }));
+        focusField(id);
+      } }, "+ Add claim"),
+      h("button", { class: "add fig", id: "add-fig", "aria-haspopup": "menu", title: "Add a table (more kinds of figures to come)",
+        onclick: e => figMenu(e.currentTarget, sec) }, "+ Figure"))));
   watchClaims(claims);
   if (focusClaim) focusField(focusClaim);
 }
@@ -94,7 +98,7 @@ function claimCard(sec, c, i) {
           h("code", {}, ev.src), ev.note && h("span", {}, ev.note),
           h("button", { "aria-label": "Remove source", onclick: () => act(() => c.evidence.splice(k, 1)) }, "×"))),
         ...external.map(r => h("button", { class: "from", onclick: () => select(r.sec.id, r.c.id), title: r.c.text },
-          r.c.link ? `← ${r.sec.kind === "main" ? "§" : ""}${labelOf(S, secById(S, r.c.link) || r.sec)}` : `← ${r.sec.kind === "main" ? "§" : ""}${labelOf(S, r.sec)}.${r.n}`)),
+          r.c.fig ? `← ${figLabel(S, r.c)}` : r.c.link ? `← ${r.sec.kind === "main" ? "§" : ""}${labelOf(S, secById(S, r.c.link) || r.sec)}` : `← ${r.sec.kind === "main" ? "§" : ""}${labelOf(S, r.sec)}.${r.n}`)),
         !open && c.where && h("button", { class: "where", title: "Where the paper supports this (click to edit)", onclick: () => openIt("where") }, c.where),
         !open && h("button", { class: "from more", title: "Where the paper supports this, what would fix it",
           onclick: () => openIt("where") }, c.where || c.fix ? "details" : "＋ details"),
@@ -105,10 +109,30 @@ function claimCard(sec, c, i) {
       !open && c.fix && h("button", { class: "fixline", title: "What would fix this gap (click to edit)", onclick: () => openIt("fix") }, h("b", {}, "Would fix it: "), c.fix),
       open && details(c)),
     h("button", { class: "tbtn x", "aria-label": "Delete claim", title: "Delete claim",
-      onclick: () => {
-        act(() => { sec.claims.splice(sec.claims.indexOf(c), 1); for (const x of allClaims(S)) if (x.from) x.from = x.from.filter(id => id !== c.id); });
-        toast("Claim deleted", "Undo", () => undo());
-      } }, "×"));
+      onclick: () => deleteCard(c, "Claim deleted") }, "×"));
+}
+// Delete a claim or a figure card, with the arrows to and from it. Undo brings it back.
+function deleteCard(c, msg) {
+  const S = store.S, sec = S.sections.find(x => x.claims.includes(c)); if (!sec) return;
+  act(() => { sec.claims.splice(sec.claims.indexOf(c), 1); for (const x of allClaims(S)) if (x.from) x.from = x.from.filter(id => id !== c.id); });
+  toast(msg, "Undo", () => undo());
+}
+// "+ Figure": a small menu of the kinds of figure a section can hold. Only tables, for now.
+function figMenu(btn, sec) {
+  document.querySelector(".figmenu")?.remove();
+  const close = () => { menu.remove(); removeEventListener("pointerdown", away, true); removeEventListener("keydown", key, true); };
+  const away = e => { if (!menu.contains(e.target) && e.target !== btn) close(); };
+  const key = e => { if (e.key === "Escape") { e.preventDefault(); close(); btn.focus(); } };
+  const item = (label, hint, run) => h("button", { class: "figitem", role: "menuitem", onclick: () => { close(); run(); } },
+    h("span", {}, label), h("span", { class: "fighint" }, hint));
+  const menu = h("div", { class: "figmenu", role: "menu", "aria-label": "Add a figure" },
+    item("Table", "or paste cells from a spreadsheet", () => addTable(sec)));
+  document.body.append(menu);
+  const r = btn.getBoundingClientRect();
+  menu.style.left = Math.min(r.left, innerWidth - menu.offsetWidth - 8) + "px";
+  menu.style.top = (r.bottom + 6 + menu.offsetHeight < innerHeight ? r.bottom + 6 : r.top - menu.offsetHeight - 6) + "px";
+  setTimeout(() => { addEventListener("pointerdown", away, true); addEventListener("keydown", key, true); });
+  menu.querySelector("button").focus();
 }
 
 // A card's number circle. Drag it to move the card; click it to draw arrows into the card, then click the circles of

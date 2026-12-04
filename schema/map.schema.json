@@ -60,6 +60,10 @@
       "description": "A claim card, or (with `link`) the block of a subsection in its parent section. A claim needs `status` and `text`.",
       "properties": {
         "id": { "type": "string", "minLength": 1, "description": "Unique within the whole map (arrows refer to it). A subsection block's id is \"L\" + the subsection's id." },
+        "fig": { "enum": ["table"], "description": "Makes this a figure card instead of a claim: \"table\". It has no status and is not counted; tables are numbered T1, T2… across the paper." },
+        "cells": { "type": "array", "items": { "type": "array", "items": { "$ref": "#/$defs/richHtml" } }, "description": "A table's cells, row by row (the first row is the header), as rich text. All rows have the same length." },
+        "caption": { "type": "string", "description": "A figure's caption (plain text)." },
+        "captionHtml": { "$ref": "#/$defs/richHtml" },
         "link": { "type": "string", "description": "Makes this a subsection block: the id of the subsection it stands for. Kept in step with the subsections by the app; it has no status, text or sources of its own." },
         "status": {
           "enum": ["backed", "shaky", "missing", "question"],

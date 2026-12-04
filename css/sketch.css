@@ -110,3 +110,12 @@
 [data-skin="sketch"] .rname.noted::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:var(--accent);
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='6'%3E%3Cpath d='M1 3.4Q4 2.1 7.5 3.3T14 3.1T20.5 2.6T25 3.4' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-dasharray='1.6 3.1'/%3E%3C/svg%3E") repeat-x left center/26px 6px;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='6'%3E%3Cpath d='M1 3.4Q4 2.1 7.5 3.3T14 3.1T20.5 2.6T25 3.4' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-dasharray='1.6 3.1'/%3E%3C/svg%3E") repeat-x left center/26px 6px}
+/* figure cards: tables drawn in ink */
+[data-skin="sketch"] .figcard .num{border-radius:10px 13px 9px 12px / 12px 9px 13px 10px;font-size:15px}
+[data-skin="sketch"] .ftable{font-size:16.5px}
+[data-skin="sketch"] .ftable th,[data-skin="sketch"] .ftable td{border:1.5px solid var(--ink)}
+[data-skin="sketch"] .ftable th .fcell{font-weight:400;-webkit-text-stroke:.5px currentColor}
+[data-skin="sketch"] .fcap{font-size:16px}
+[data-skin="sketch"] .fadd{font-size:16px}
+[data-skin="sketch"] .figmenu{border:2px solid var(--ink);border-radius:var(--hand);box-shadow:4px 5px 0 color-mix(in srgb, var(--ink) 14%, transparent)}
+[data-skin="sketch"] .fighint{font-size:14px}

@@ -208,6 +208,51 @@ const tests = {
     eq(c.map(x => x.id), ["a", "Lz", "Lx", "Ly"], "blocks follow the subsection numbers");
     eq(c.map(x => x.row), [0, 1, 2, 3], "the first block takes the first block's place");
   },
+  "tables: add one, type, move with Tab and Enter, paste cells, empty rows go, arrows, not counted": async () => {
+    await fresh();
+    $('.ritem[data-sid="s1"]').click(); await frames();
+    $("#add-fig").click(); await frames();
+    $(".figmenu .figitem").click(); await frames(); await frames();
+    const t = () => S().sections[0].claims.find(c => c.fig === "table");
+    assert(t(), "a table card is added");
+    eq(t().cells.map(r => r.length), [3, 3, 3], "an empty 3×3 table");
+    const id = t().id, cellEl = (r, k) => D.getElementById(`tc-${id}-${r}-${k}`);
+    eq(D.activeElement, cellEl(0, 0), "the cursor is in the first cell");
+    eq($(`.claim[data-cid="${id}"] .num`).textContent, "T1", "numbered T1");
+    const type = (r, k, text) => { const el = cellEl(r, k); el.focus(); el.textContent = text; el.dispatchEvent(new W.Event("input", { bubbles: true })); };
+    const key = (el, k, shift) => { const e = new W.KeyboardEvent("keydown", { key: k, shiftKey: !!shift, bubbles: true, cancelable: true }); el.dispatchEvent(e); return e; };
+    type(0, 0, "Model");
+    eq(t().cells[0][0], "Model", "a cell is stored as typed");
+    assert(key(cellEl(0, 0), "Tab").defaultPrevented, "Tab is taken over"); await frames(); await frames();
+    eq(D.activeElement, cellEl(0, 1), "Tab goes to the next cell");
+    type(0, 1, "Error");
+    // Cells copied from a spreadsheet fill the table from the cell they are pasted in.
+    const dt = new W.DataTransfer(); dt.setData("text/plain", "DiT\t20.4°\nGATr\t1.3°\n");
+    cellEl(1, 0).focus();
+    cellEl(1, 0).dispatchEvent(new W.ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); await frames(); await frames();
+    eq(t().cells.map(r => r.slice(0, 2)), [["Model", "Error"], ["DiT", "20.4°"], ["GATr", "1.3°"]], "pasted into the table");
+    // Enter in the last row adds a row.
+    key(cellEl(2, 0), "Enter"); await frames(); await frames();
+    eq(t().cells.length, 4, "Enter in the last row adds a row");
+    eq(D.activeElement, cellEl(3, 0), "and goes into it");
+    // Leaving the table drops the empty row and the empty third column.
+    D.activeElement.blur(); await tick(30); await frames();
+    eq(t().cells.map(r => r.length), [2, 2, 2], "empty rows and columns are gone");
+    eq(validate(JSON.parse(JSON.stringify(S()))), [], "still a valid map");
+    eq($(".legend").textContent.includes("3 claims"), true, "the table is not counted as a claim");
+    eq([...D.querySelectorAll(".claim:not(.figcard):not(.subblock) .num")].map(x => x.textContent), ["1", "2", "3"], "claims keep their numbers");
+    // Claim A rests on the table.
+    D.querySelector('.claim[data-cid="a"] .num').click(); await frames();
+    D.querySelector(`.claim[data-cid="${id}"] .num`).click(); await frames();
+    eq(S().sections[0].claims.find(c => c.id === "a").from, [id], "an arrow from the table into claim A");
+    // Cells pasted while no field is being edited make a new table.
+    D.activeElement.blur();
+    const dt2 = new W.DataTransfer(); dt2.setData("text/plain", "a\tb\n1\t2");
+    D.dispatchEvent(new W.ClipboardEvent("paste", { clipboardData: dt2, bubbles: true, cancelable: true })); await frames(); await frames();
+    const tables = S().sections[0].claims.filter(c => c.fig === "table");
+    eq([tables.length, tables[1] && tables[1].cells], [2, [["a", "b"], ["1", "2"]]], "a pasted grid becomes a new table");
+    eq($(`.claim[data-cid="${tables[1].id}"] .num`).textContent, "T2", "numbered T2");
+  },
   "double-click a section's name in the list to rename it": async () => {
     await fresh();
     $('.ritem[data-sid="s2"]').click(); await frames();

@@ -1,8 +1,8 @@
 // Maps as files: export to .json, import from .json, and the outline as Markdown.
 
-import { KINDS, SNAME, labelOf } from "../state/model.js";
+import { KINDS, SNAME, labelOf, figLabel } from "../state/model.js";
 import { SCHEMA_VERSION } from "../state/schema.js";
-import { richMd, richOf } from "../ui/richtext.js";
+import { richMd, richOf, richPlain } from "../ui/richtext.js";
 import { citeWho } from "../refs/parse.js";
 
 // The map as the text of a .json file. `savedAt` records when it was exported.
@@ -45,6 +45,13 @@ export function outlineText(S) {
       if (sec.note) out.push(`_Structure comment:_ ${sec.note}`);
       for (const c of sec.claims) {
         if (c.link) continue;   // a subsection block: the subsection follows as its own heading
+        if (c.fig === "table") {   // a table, as a Markdown table
+          const cell = x => richPlain(x).replace(/\n/g, " ").replace(/\|/g, "\\|");
+          out.push("", `${figLabel(S, c)}.${c.caption ? " " + c.caption : ""}`, "",
+            "| " + c.cells[0].map(cell).join(" | ") + " |", "|" + c.cells[0].map(() => " --- |").join(""),
+            ...c.cells.slice(1).map(r => "| " + r.map(cell).join(" | ") + " |"), "");
+          continue;
+        }
         out.push(`- [${SNAME[c.status]}] ${richMd(richOf(c, "html", "text"))}${c.where ? ` (${c.where})` : ""}`);
         for (const ev of c.evidence) out.push(`  - ${ev.meta ? `${citeWho(ev.meta)} ${ev.meta.year}, "${ev.meta.title}"${ev.meta.venue ? ", " + ev.meta.venue : ""}, ` : ""}${ev.idea ? "Idea: " : ""}${ev.src}${ev.venue ? " (" + ev.venue + ")" : ""}${ev.note ? " · " + ev.note : ""}`);
         if (c.fix) out.push(`  - would fix it: ${c.fix}`);

@@ -49,7 +49,12 @@ export function labelOf(S, sec) {
 // Subsection blocks: a section shows each of its subsections as a block among its claim cards. A block is stored as
 // a claim with `link: <subsection id>` (id "L" + that id) so it can be dragged and joined by arrows like a claim; it
 // has no text, status or sources of its own and is not counted. syncLinks keeps the blocks in step with the subsections.
-export const own = list => list.filter(c => !c.link);
+export const own = list => list.filter(c => !c.link && !c.fig);
+// Figures: a card with `fig` ("table" for now) holds a figure of the paper instead of a claim. It sits among the
+// claim cards, moves and takes arrows like one, but has no status and is not counted. Tables are numbered across the
+// whole paper in reading order: T1, T2…
+export const figNo = (S, c) => allClaims(S).filter(x => x.fig === c.fig).indexOf(c) + 1;
+export const figLabel = (S, c) => "T" + figNo(S, c);
 export const linkId = sub => "L" + sub.id;
 export function syncLinks(S) {
   const gone = new Set();
@@ -84,7 +89,7 @@ export function claimNo(sec, c) { return own(sec.claims.slice(0, sec.claims.inde
 
 export function counts(list) {
   const c = { backed: 0, shaky: 0, missing: 0, question: 0 };
-  for (const cl of list) if (!cl.link && c[cl.status] != null) c[cl.status]++;
+  for (const cl of list) if (!cl.link && !cl.fig && c[cl.status] != null) c[cl.status]++;
   return c;
 }
 

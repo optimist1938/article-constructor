@@ -423,3 +423,29 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 .pal.none::before{transform:translate(-50%,-50%) rotate(45deg)}
 .pal.none::after{transform:translate(-50%,-50%) rotate(-45deg)}
 .mention[data-g]{color:var(--g);background:color-mix(in srgb, var(--g) 14%, transparent)}
+
+/* figure cards: tables (see js/grid/table.js) */
+.addrow{display:flex;gap:10px}
+.addrow .add{flex:1}
+.addrow .add.fig{flex:0 0 auto;padding:10px 18px;color:var(--ink-3)}
+.figmenu{position:fixed;z-index:60;display:grid;min-width:230px;padding:4px;background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:10px;box-shadow:0 14px 34px rgba(10,14,25,.2)}
+.figitem{display:grid;gap:1px;text-align:left;border:0;background:none;border-radius:7px;padding:7px 10px}
+.figitem:hover,.figitem:focus-visible{background:var(--wash);outline:none}
+.fighint{font-size:12px;color:var(--ink-3)}
+.figcard .num{border-radius:9px;font-size:13px;letter-spacing:-.02em}
+.figcard .cbody{gap:6px;padding-top:3px}
+.fwrap{position:relative;padding-right:24px}
+.fscroll{overflow-x:auto}
+.ftable{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+.ftable th,.ftable td{border:1px solid var(--rule);padding:0;vertical-align:top;min-width:56px;text-align:left}
+.ftable th{background:var(--wash)}
+.ftable th .fcell{font-weight:600}
+.ftable th:focus-within,.ftable td:focus-within{box-shadow:inset 0 0 0 2px var(--accent)}
+.fcell{padding:5px 8px;min-height:1.6em;line-height:1.4}
+.fcell:focus{outline:none}
+.fadd{border:0;background:none;color:var(--accent);opacity:0;transition:opacity .12s;font-size:13px;padding:0}
+.fadd.col{position:absolute;right:0;top:0;width:22px;height:30px;font-size:16px}
+.fadd.row{display:block;margin-top:3px}
+.figcard:hover .fadd,.figcard:focus-within .fadd{opacity:1}
+@media (hover:none){.fadd{opacity:.6}}
+.fcap{font-size:13px;color:var(--ink-2);font-style:italic}

@@ -64,6 +64,12 @@ export function validate(S) {
       const cw = `${w}, claim ${j + 1}`;
       if (typeof c.id !== "string" || !c.id) err.push(`${cw}: missing id`);
       else if (claimIds.has(c.id)) err.push(`${cw}: id "${c.id}" is used twice`); else claimIds.add(c.id);
+      if (c.fig != null) {
+        if (c.fig !== "table") err.push(`${cw}: fig should be "table"`);
+        else if (!Array.isArray(c.cells) || !c.cells.length || !c.cells.every(r => Array.isArray(r) && r.length && r.length === c.cells[0].length && r.every(x => typeof x === "string")))
+          err.push(`${cw}: cells should be rows of text, all of the same length`);
+        return;
+      }
       if (c.link != null) { if (typeof c.link !== "string" || !S.sections.some(x => x.id === c.link)) err.push(`${cw}: link should name a section`); return; }
       if (!STATUS.includes(c.status)) err.push(`${cw}: status should be one of ${STATUS.join(", ")}`);
       str(c.text, `${cw} text`);
