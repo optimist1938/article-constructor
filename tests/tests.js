@@ -137,6 +137,19 @@ const tests = {
     M = copyB(); T = copyB(); M.sections.reverse(); T.sections[0].claims.push({ id: "f", status: "missing", text: "F", note: "", from: [], row: 3, evidence: [] });
     R = merge(B, M, T);
     eq(R.sections.map(s => [s.id, s.claims.map(c => c.id)]), [["s2", ["d"]], ["s1", ["a", "b", "c", "f"]]], "my new order, with their new claim in it");
+    M = copyB(); T = copyB();
+    card(B, "b").note = "Why?"; M = copyB(); T = copyB();
+    card(M, "b").replies = [{ id: "r1", note: "Mine" }]; card(T, "b").replies = [{ id: "r2", note: "Theirs" }];
+    card(M, "a").evidence.push({ src: "Lab notes", note: "" }); card(T, "a").evidence.push({ src: "Raw data", note: "" });
+    card(M, "c").by = [{ name: "Ann", who: "u1" }]; card(T, "c").by = [{ name: "Bob", who: "u2" }];
+    R = merge(B, M, T);
+    eq(card(R, "b").replies.map(r => r.note), ["Mine", "Theirs"], "replies written at once are both kept");
+    eq(card(R, "a").evidence.map(e => e.src).slice(-2), ["Lab notes", "Raw data"], "sources added at once are both kept");
+    eq(card(R, "c").by.map(a => a.name), ["Ann", "Bob"], "both authors are kept");
+    M = copyB(); T = copyB(); card(B, "c").by = [{ name: "Ann", who: "u1" }]; M = copyB(); T = copyB();
+    card(M, "c").by = []; card(T, "c").by.push({ name: "Bob", who: "u2" });
+    eq(card(merge(B, M, T), "c").by.map(a => a.name), ["Bob"], "an author removed on one side, another added on the other");
+    delete card(B, "b").note; delete card(B, "c").by;
     eq(merge(B, copyB(), copyB()), B, "nothing changed: the same map");
   },
   "references: links and ids are recognised": async () => {
@@ -634,17 +647,22 @@ const tests = {
   "a claim lists everyone who wrote or edited its text": async () => {
     await fresh();
     const text = () => D.getElementById("ct-b"), line = () => $('.claim[data-cid="b"] .cauthors');
+    const write = t => { text().focus(); text().textContent = t; text().dispatchEvent(new W.Event("input", { bubbles: true })); };
     assert(line().hidden && !claim("b").by, "no authors known yet");
-    text().focus(); text().textContent = "Claim B, reworded"; text().dispatchEvent(new W.Event("input", { bubbles: true })); text().blur(); await frames();
+    write("Claim B, reworded"); text().blur(); await frames();
     eq(claim("b").by, [{ name: "Tess", who: "u-tess" }], "the writer is its author");
     assert(!line().hidden && line().querySelector("input.cby-name").value === "Tess", "shown on the card, your own name can be changed there");
     ac.local.setPref("me", { name: "Bob", who: "u-bob" }); ac.act(() => {}); await frames();
-    text().focus(); text().textContent = "Claim B, reworded again"; text().dispatchEvent(new W.Event("input", { bubbles: true })); text().blur();
-    text().focus(); text().textContent = "Claim B, once more"; text().dispatchEvent(new W.Event("input", { bubbles: true })); text().blur(); await frames();
+    write("Claim B, reworded again"); text().blur();
+    write("Claim B, once more"); text().blur(); await frames();
     eq(claim("b").by.map(a => a.name), ["Tess", "Bob"], "an editor is added once, after the first writer");
     eq(line().textContent.replace(/\s+/g, ""), "Tess·", "someone else's name is plain text, yours a field");
     assert(outlineText(ac.store.S).includes("  - by Tess, Bob"), "the outline names them");
     eq(validate(ac.store.S), [], "the map is still valid");
+    write("Claim B, reworded"); text().blur(); await frames();
+    eq(claim("b").by.map(a => a.name), ["Tess"], "Bob puts the text back as he found it: he is no longer an author");
+    write(""); write("New text"); text().blur(); await frames();
+    eq(claim("b").by.map(a => a.name), ["Bob"], "the text emptied and written anew: only the new writer");
   },
   "@ mentions a paper in a claim's text too": async () => {
     await fresh();

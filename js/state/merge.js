@@ -36,21 +36,44 @@ function pickObj(b, m, t, skip = []) {
     const out = {};
     for (const k of keysOf(b, m, t)) {
       if (skip.includes(k)) continue;
-      const v = pick(b[k], m[k], t[k]);
+      const v = k in LISTS ? pickList(b[k], m[k], t[k], LISTS[k]) : pick(b[k], m[k], t[k]);
       if (v !== undefined) out[k] = v;
     }
     return out;
   }
 }
 
+// Lists that two people may add to at once, merged item by item: an item is found by the field named here (or is
+// itself the id, for `from`), and items added on either side are all kept. Replies to a comment, a claim's authors,
+// sources, photos, and the claims it rests on.
+const LISTS = { replies: "id", by: "who", evidence: "src", images: "src", from: "" };
+function pickList(b, m, t, key) {
+  const arrays = [b, m, t].filter(Array.isArray);
+  const ids = a => (Array.isArray(a) ? a.map(x => (key ? x && x[key] : x)) : []);
+  // Not lists of distinct ids (the same paper cited twice, say): the whole list, as for any other field.
+  if (arrays.some(a => { const i = ids(a); return i.some(x => typeof x !== "string") || new Set(i).size !== i.length; })) return pick(b, m, t);
+  const at = a => new Map((Array.isArray(a) ? a : []).map((x, i) => [ids(a)[i], x]));
+  const [bb, mm, tt] = [b, m, t].map(at), out = new Map();
+  for (const id of new Set([...bb.keys(), ...mm.keys(), ...tt.keys()])) {
+    const v = key ? pickObj(bb.get(id), mm.get(id), tt.get(id))
+      : (mm.has(id) && tt.has(id)) || (!bb.has(id) && (mm.has(id) || tt.has(id))) ? id : undefined;
+    if (v !== undefined) out.set(id, v);
+  }
+  // Nothing left: an empty list where mine has one (or theirs is a new one), else no field at all.
+  if (!out.size) return Array.isArray(m) || (m === undefined && b === undefined && Array.isArray(t)) ? [] : undefined;
+  return pickOrder(ids(b), ids(m), ids(t), new Set(out.keys())).map(id => out.get(id));
+}
+
 // An order of ids: mine if I changed it, else theirs; then the ids it lacks that the result keeps, each after the id
-// it follows on the side that has it.
+// it follows on the side that has it (or, first on that side, before the id after it; at the end if none).
 function pickOrder(b, m, t, keep) {
   const order = (same(m, b) ? t : m).filter(id => keep.has(id));
   for (const side of [m, t]) side.forEach((id, i) => {
     if (!keep.has(id) || order.includes(id)) return;
-    const prev = side.slice(0, i).reverse().find(x => order.includes(x));
-    order.splice(prev === undefined ? 0 : order.indexOf(prev) + 1, 0, id);
+    const prev = side.slice(0, i).reverse().find(x => order.includes(x)), next = side.slice(i + 1).find(x => order.includes(x));
+    let at = prev !== undefined ? order.indexOf(prev) + 1 : next !== undefined ? order.indexOf(next) : order.length;
+    if (prev !== undefined) while (at < order.length && !side.includes(order[at])) at++;   // after what the other side added there
+    order.splice(at, 0, id);
   });
   for (const id of keep) if (!order.includes(id)) order.push(id);
   return order;

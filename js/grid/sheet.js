@@ -16,6 +16,7 @@ import { newDrawing, drawingPainted } from "./draw.js";
 import { deleteSection, addSubsection } from "../ui/panels.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
 import { me, isMe, setMyName } from "../storage/me.js";
+import { same } from "../state/merge.js";
 
 // Claims whose detail fields (where / what would fix it) are open for editing. View state, not saved.
 // Closed, `where` shows as a tag in the card's meta row and `fix` as a line under the card.
@@ -87,9 +88,9 @@ function claimCard(sec, c, i) {
   const S = store.S;
   const text = richField({ id: "ct-" + c.id, cls: "ctext", html: richOf(c, "html", "text"), label: `Claim ${i + 1}`, placeholder: "Claim",
     snapKey: "ct" + c.id, onchange: (html, txt) => {
+      const was = c.text || "";
       c.html = html; c.text = txt;
-      const m = me();   // whoever writes or edits the text is one of the claim's authors
-      if (!(c.by || []).some(a => a.who === m.who)) { (c.by ||= []).push({ name: m.name, who: m.who }); const n = authorsLine(c); authors.replaceWith(n); authors = n; }
+      if (credit(c, was)) { const n = authorsLine(c); authors.replaceWith(n); authors = n; }
       changed(); paintQueue(); drawArrows();
     } });
   let authors = authorsLine(c);
@@ -220,6 +221,21 @@ function nameInput(value, next) {
     onchange: () => renameMe(inp.value.trim()) });
   fitName(inp);
   return inp;
+}
+// A claim's authors after its text changed from `was` (see authorsLine). Whoever changes the text becomes an author;
+// whoever puts it back as it was before they started (in this visit) is not one after all, and a text emptied has no
+// authors left: whoever writes the new text is its author. Returns true if the list changed.
+const textBefore = new Map();   // claim id + your id -> its text before you first changed it in this visit (not saved)
+function credit(c, was) {
+  const m = me(), by = c.by || [], mineAt = by.findIndex(a => a.who === m.who), key = c.id + " " + m.who;
+  if (mineAt < 0 && !textBefore.has(key)) textBefore.set(key, was);
+  let next;
+  if (!(c.text || "").trim()) next = [];
+  else if (textBefore.has(key) && c.text === textBefore.get(key)) next = by.filter(a => a.who !== m.who);
+  else next = mineAt < 0 ? [...by, { name: m.name, who: m.who }] : by;
+  if (next === by || same(next, by)) return false;
+  if (next.length) c.by = next; else delete c.by;
+  return true;
 }
 // Who wrote a claim: everyone who wrote or edited its text, first writer first (`by`: [{ name, who }]).
 function authorsLine(c) {
