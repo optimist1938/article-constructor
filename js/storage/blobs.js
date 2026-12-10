@@ -11,6 +11,7 @@
 // always bring a photo back.
 
 import { uid } from "../state/model.js";
+import { toast } from "../ui/dom.js";
 
 const P = new URLSearchParams(location.search).get("store") === "test" ? "ac-test" : "ac";
 let dbp = null;
@@ -30,10 +31,25 @@ async function tx(mode, fn) {
   });
 }
 
+// A shared map (storage/shared.js) also keeps its files online: { get(id), put(id, blob) }, or null.
+// A file not in this browser is fetched from there (and kept here); a new file is sent there too.
+let remote = null;
+export function setRemoteFiles(r) { remote = r; }
+
 // Files stored since the page opened: never swept, even before their map is saved.
 const fresh = new Set();
-export async function putBlob(blob, id = uid("b")) { fresh.add(id); await tx("readwrite", st => st.put(blob, id)); return id; }
-export const getBlob = id => tx("readonly", st => st.get(id)).then(b => b || null, () => null);
+export async function putBlob(blob, id = uid("b")) {
+  fresh.add(id); await tx("readwrite", st => st.put(blob, id));
+  if (remote) try { await remote.put(id, blob); } catch (e) { toast("Not shared: " + (e.message || "the file could not be sent") + ". Others will not see it."); }
+  return id;
+}
+export async function getBlob(id) {
+  const b = await tx("readonly", st => st.get(id)).catch(() => null);
+  if (b || !remote) return b || null;
+  const r = await remote.get(id).catch(() => null);
+  if (r) { fresh.add(id); await tx("readwrite", st => st.put(r, id)).catch(() => {}); }
+  return r;
+}
 
 // One object URL per id. Few are ever made (one per picture shown), so they are kept until the page closes.
 // A file not found is looked for again next time (it may arrive with an imported map).

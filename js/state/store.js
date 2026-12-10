@@ -62,6 +62,18 @@ function restore(json) {
   if (store.linkFor && !store.S.sections.some(x => x.claims.some(c => c.id === store.linkFor))) store.linkFor = null;
   changed(); hooks.render();
 }
+// Someone else's changes arrived (a shared map, see storage/shared.js): `S` is the map with them merged in, and
+// `rebase(json)` merges them into a copy kept for undo or redo, so undoing your own step does not undo theirs.
+// Not an undo step of its own, and not saved again (it came from the saved copy).
+export function takeRemote(S, rebase) {
+  for (const st of [undoStack, redoStack]) st.forEach((json, i) => { st[i] = JSON.stringify(rebase(json)); });
+  store.S = S;
+  syncLinks(S);
+  S.sections.forEach(normalizeRows);
+  if (!secById(S, store.sel)) store.sel = S.sections[0]?.id ?? null;
+  if (store.linkFor && !S.sections.some(x => x.claims.some(c => c.id === store.linkFor))) store.linkFor = null;
+  hooks.render();
+}
 export const canUndo = () => undoStack.length > 0;
 export const canRedo = () => redoStack.length > 0;
 export function undo() {

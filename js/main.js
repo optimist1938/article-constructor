@@ -1,6 +1,7 @@
 // Start-up: choose which map to open, connect the store to the renderer and to storage, and wire the toolbar.
 //
 // Which map opens:
+//   0. ?shared=<name>  a map everyone with the link edits, kept online (see storage/shared.js)
 //   1. ?map=<url>  a map file on the web (a saved copy is kept in the browser; opening the address again reopens it)
 //   2. the map that was open last in this browser
 //   3. on a first visit, the example map (examples/attention-is-all-you-need.json)
@@ -14,6 +15,8 @@ import { exportText, fileNameFor, download, pickFile, outlineText } from "./stor
 import { mapParam, fetchMapText } from "./storage/url.js";
 import { packBlobs, unpackBlobs, sweepBlobs } from "./storage/blobs.js";
 import { me, setMyName } from "./storage/me.js";
+import { sharedName, openShared, sharedChanged, leaveShared, sharedActive, sharedBadge } from "./storage/shared.js";
+import { drawingIsOpen } from "./grid/draw.js";
 import { els, buildShell, renderAll } from "./ui/render.js";
 import { secById } from "./state/model.js";
 import "./ui/touchhold.js";
@@ -26,6 +29,7 @@ setHooks({
   render: () => renderAll(),
   save: S => {
     paintUndo();
+    if (sharedActive()) { sharedChanged(S); return; }
     local.autosave(mapId, S, ok => { if (!ok) toast("Not saved: this browser refused to store the map. Export it as a file to keep it."); });
   },
 });
@@ -33,6 +37,7 @@ setHooks({
 // ---------- opening maps ----------
 function openMap(id, focusFirst) {
   local.flush();
+  if (sharedActive()) { leaveShared(); badge.el.remove(); history.replaceState(null, "", location.pathname + location.hash); }
   const S = local.getMap(id);
   if (!S) { toast("That map is no longer in this browser"); return false; }
   mapId = id; local.setCurrent(id);
@@ -95,6 +100,7 @@ function mapsDialog() {
       mapsDialog();
     } }, "Delete"))));
   close = dialog("Maps in this browser",
+    sharedActive() && h("p", { class: "fine" }, "You are on a shared map: everyone with its link can edit it. Opening one of your maps below leaves it; its link brings you back."),
     h("div", { class: "row-actions" },
       h("button", { class: "btn primary", onclick: () => { close(); addAndOpen(blankMap()); requestAnimationFrame(() => { els.title.focus(); els.title.select(); }); } }, "New map"),
       h("button", { class: "btn", onclick: async () => { close(); const S = await exampleMap(); if (S) addAndOpen(S); else toast("The example map could not be loaded"); } }, "Add the example map")),
@@ -146,7 +152,18 @@ document.addEventListener("keydown", e => {
 
 // ---------- start ----------
 buildShell(document.getElementById("app"), { maps: mapsDialog, importFile, exportFile, outline, settings });
+const badge = sharedBadge();
 async function start() {
+  const sn = sharedName();
+  if (sn) {
+    try {
+      const S = await openShared(sn, { busy: drawingIsOpen, status: badge.set });
+      mapId = null; store.sel = null; store.gapScope = "sec";
+      load(S); renderAll();
+      document.querySelector(".brand").append(badge.el);
+      return;
+    } catch (e) { toast("Could not open the shared map: " + e.message); history.replaceState(null, "", location.pathname); }
+  }
   const u = mapParam();
   if (u && await openFromUrl(u)) return;
   const cur = local.currentId(), list = local.listMaps();

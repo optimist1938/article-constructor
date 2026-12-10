@@ -83,6 +83,7 @@ export const isDrawingFile = f => /\.excalidraw(\.json|\.png|\.svg)?$/i.test(f.n
 // `fresh`: a new card, removed again if left empty. `paint`: redraws the section.
 let open = null;
 // The editor of card `id`, if it is the one open: the card shows it in place of its picture (see media.js).
+export const drawingIsOpen = () => !!open;
 export const editorOf = id => (open && open.cid === id ? open.pad : null);
 // After the section is redrawn: an editor no longer on the page (another section, the card deleted) is saved and closed.
 export function drawingPainted() { if (open && !open.pad.isConnected) finish(open); }

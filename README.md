@@ -64,7 +64,7 @@ On a first visit the app opens the example map, a reading map of *Attention Is A
 - **From the web.** `index.html?map=<address of a .json file>` opens a map from the web, for example a file in a public GitHub repository. GitHub `…/blob/…` links are turned into raw-file links automatically. The map is copied into your browser; opening the same address again reopens your copy and offers to reload it from the address. A map shared this way is public, so keep unpublished work as exported files.
 - **Outline.** **Outline** copies the map as a Markdown outline.
 - **Section links.** Adding `#<section id>` to the address (for example `#s-model`) opens that section.
-- **One shared map.** [`clifford-flow/`](https://optimist1938.github.io/article-constructor/clifford-flow/) is the Clifford Flow paper map, which anyone with the link can edit; changes appear in every open copy within a few seconds. It is the claude.ai artifact version of the map, saving to Firebase (Firestore, free plan) instead: the map at `maps/clifford-flow/map/state`, its pictures in `maps/clifford-flow/blobs/`, and once an hour per editing browser a copy in `backups/`, which nobody can change or delete. `tools/build-clifford-flow.py` rebuilds the page from the artifact's file.
+- **Shared maps.** `index.html?shared=<name>` opens a map that everyone with the link can edit, kept online in Firebase (Firestore, free plan): the map at `maps/<name>/map/state`, its photos and drawings in `maps/<name>/blobs/`, and once an hour per editing browser a copy in `backups/`, which nobody can change or delete. A **Shared** badge beside the app's name says whether your changes are saved. Changes are saved a moment after you stop typing, and appear in every open copy within a few seconds, without moving your cursor. When several people edit at once, everyone's changes are kept: they are merged field by field (one person's claim text and another's comment on that claim both stay), and only two edits to the same field at the same moment clash, the later save winning. Undo takes back your own changes, not other people's. A change not yet saved when the page closes is kept in the browser and saved the next time the map opens there. There is one shared map so far, [Clifford Flow](https://optimist1938.github.io/article-constructor/?shared=clifford-flow); its old address, `clifford-flow/`, forwards there.
 
 ## Paper search and privacy
 
@@ -130,6 +130,9 @@ No build step and no dependencies: plain ES modules, CSS and JSON.
 | `js/storage/blobs.js` | Photos and drawings, kept beside the maps in the browser's IndexedDB; packed into exported files. |
 | `js/storage/file.js` | Export and import `.json`; the Markdown outline. |
 | `js/storage/url.js` | Opening a map from a web address (`?map=`). |
+| `js/storage/shared.js` | Shared maps (`?shared=`): Firebase, saving, and taking in other people's changes live. |
+| `js/storage/me.js` | Your name and browser id, which sign your claims, comments and replies. |
+| `js/state/merge.js` | Merging two people's changes to a map. |
 | `js/ui/dom.js` | Small DOM helpers: elements, toasts, dialogs. |
 | `js/ui/richtext.js` | Rich text fields and the formatting toolbar. |
 | `js/ui/math.js` | Typst formulas: loading the compiler, drawing `$…$`, editing a formula in place. |
@@ -150,8 +153,7 @@ No build step and no dependencies: plain ES modules, CSS and JSON.
 | `tools/serve.py` | Local server with caching off. |
 | `tools/run_tests.py` | Runs the tests in headless Chrome. |
 | `tools/build_single.py` | Builds the single-file copy in `dist/`. |
-| `tools/build-clifford-flow.py` | Builds `clifford-flow/`, the shared map that saves to Firebase. |
-| `clifford-flow/index.html` | The shared Clifford Flow map (built, not edited by hand). |
+| `clifford-flow/index.html` | The old address of the shared Clifford Flow map; forwards to `?shared=clifford-flow`. |
 | `docs/screenshot.png` | The screenshot above. |
 | `.nojekyll` | Tells GitHub Pages to serve the files as they are. |
 

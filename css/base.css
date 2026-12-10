@@ -357,6 +357,10 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 /* toolbar (added in the repo version) */
 .toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
 .brand{font-family:var(--display);font-weight:800;font-size:15px;letter-spacing:-.01em;color:var(--ink-2)}
+/* a shared map (?shared=...): the badge beside the name says so, and how saving goes */
+.sharedtag{margin-left:8px;font-family:var(--sans,inherit);font-weight:600;font-size:11.5px;letter-spacing:0;padding:2px 8px;border-radius:999px;vertical-align:2px;
+  color:var(--accent);background:color-mix(in srgb, var(--accent) 12%, transparent);white-space:nowrap}
+.sharedtag[data-st="offline"]{color:var(--shaky);background:color-mix(in srgb, var(--shaky) 14%, transparent)}
 .toolbar .actions{align-items:center}
 .btn:disabled:hover{border-color:var(--rule)}
 #mode{border:1px solid var(--rule);background:var(--sheet);border-radius:5px;padding:3px 6px;font-size:12.5px;color:var(--ink-2)}

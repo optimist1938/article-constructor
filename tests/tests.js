@@ -8,6 +8,7 @@ import { parsePaper } from "../js/refs/parse.js";
 import { migrate, validate, parseMap, SCHEMA_VERSION } from "../js/state/schema.js";
 import { syncLinks } from "../js/state/model.js";
 import { outlineText } from "../js/storage/file.js";
+import { merge } from "../js/state/merge.js";
 
 const FIXTURE = {
   schemaVersion: 1, mode: "plan", title: "Test map", thesis: "A thesis.",
@@ -56,8 +57,8 @@ async function drag(el, to) {
   await frames();
 }
 
-async function loadApp() {
-  await new Promise(r => { frame.onload = r; frame.src = "../index.html?store=test&t=" + Date.now(); });
+async function loadApp(query = "") {
+  await new Promise(r => { frame.onload = r; frame.src = "../index.html?store=test&t=" + Date.now() + query; });
   W = frame.contentWindow; D = W.document;
   W.fetch = fakeFetch;
   for (let i = 0; i < 100 && !W.__ac; i++) await tick(20);
@@ -88,6 +89,20 @@ function typeIn(field, text) {
   field.dispatchEvent(new W.Event("input", { bubbles: true }));
 }
 
+// A stand-in for the online copy of a shared map (Firebase in the app): the saved text, and the people watching it.
+// push(text): someone else saved. Setting `text` directly: someone saved, but this page has not heard yet.
+function fakeServer(text) {
+  const srv = { text, saves: 0, watchers: [], files: new Map() };
+  srv.push = t => { srv.text = t; srv.watchers.forEach(cb => cb(t)); };
+  srv.backend = {
+    get: async () => srv.text, watch: cb => { srv.watchers.push(cb); }, stop: () => { srv.watchers = []; },
+    save: async update => { const t = update(srv.text); srv.saves++; srv.push(t); return t; },
+    getFile: async id => srv.files.get(id) || null, putFile: async (id, b) => { srv.files.set(id, b); },
+  };
+  return srv;
+}
+const edit = (text, fn) => { const m = JSON.parse(text); fn(m, id => m.sections.flatMap(x => x.claims).find(c => c.id === id)); return JSON.stringify(m); };
+
 // ---------- tests ----------
 const tests = {
   "schema: the example map is valid and the prototype format migrates": async () => {
@@ -98,6 +113,31 @@ const tests = {
     eq([old.schemaVersion, old.mode, old.sections[0].claims[0].row, old.sections[0].claims[0].from], [SCHEMA_VERSION, "plan", 0, []], "migrated fields");
     eq(validate(old), [], "migrated map problems");
     assert(validate({ ...old, sections: [{ ...old.sections[0], claims: [{ ...old.sections[0].claims[0], status: "maybe" }] }] }).length === 1, "a bad status is reported");
+  },
+  "merging two people's changes to a map": async () => {
+    const B = JSON.parse(JSON.stringify(FIXTURE)), copyB = () => JSON.parse(JSON.stringify(B));
+    const card = (S, id) => S.sections.flatMap(x => x.claims).find(c => c.id === id);
+    let M = copyB(), T = copyB();
+    card(M, "a").text = "A, mine"; card(T, "b").text = "B, theirs"; card(T, "a").status = "backed"; T.title = "Their title";
+    let R = merge(B, M, T);
+    eq([card(R, "a").text, card(R, "a").status, card(R, "b").text, R.title], ["A, mine", "backed", "B, theirs", "Their title"], "changes to different claims and fields are all kept");
+    M = copyB(); T = copyB(); card(M, "a").text = "mine"; card(T, "a").text = "theirs";
+    eq(card(merge(B, M, T), "a").text, "mine", "the same field changed by both: mine (the copy being saved)");
+    M = copyB(); T = copyB(); M.sections[0].claims.splice(1, 1); card(T, "c").note = "why?";
+    R = merge(B, M, T);
+    eq(R.sections[0].claims.map(c => c.id), ["a", "c"], "a claim I deleted is gone");
+    M = copyB(); T = copyB(); M.sections[0].claims.splice(2, 1); card(T, "c").note = "why?";
+    eq(card(merge(B, M, T), "c")?.note, "why?", "a claim I deleted but they commented on stays");
+    M = copyB(); T = copyB(); M.sections[1].claims.push(M.sections[0].claims.shift()); card(T, "a").status = "question";
+    R = merge(B, M, T);
+    eq([R.sections[0].claims.map(c => c.id), R.sections[1].claims.map(c => c.id), card(R, "a").status], [["b", "c"], ["d", "a"], "question"], "a claim I moved and they changed: moved and changed");
+    M = copyB(); T = copyB(); M.sections.splice(1, 1); T.sections[1].claims.push({ id: "e", status: "missing", text: "New", note: "", from: [], row: 1, evidence: [] });
+    R = merge(B, M, T);
+    eq(R.sections.map(s => [s.id, s.claims.map(c => c.id)]), [["s1", ["a", "b", "c"]], ["s2", ["e"]]], "a section I deleted (with its claims) comes back for the claim they added to it");
+    M = copyB(); T = copyB(); M.sections.reverse(); T.sections[0].claims.push({ id: "f", status: "missing", text: "F", note: "", from: [], row: 3, evidence: [] });
+    R = merge(B, M, T);
+    eq(R.sections.map(s => [s.id, s.claims.map(c => c.id)]), [["s2", ["d"]], ["s1", ["a", "b", "c", "f"]]], "my new order, with their new claim in it");
+    eq(merge(B, copyB(), copyB()), B, "nothing changed: the same map");
   },
   "references: links and ids are recognised": async () => {
     eq(parsePaper("https://arxiv.org/abs/1706.03762v7"), "arXiv:1706.03762", "arXiv link");
@@ -795,6 +835,32 @@ const tests = {
     await loadApp();
     eq(ac.store.S.title, "Test map", "the same map reopens");
     eq(claim("b").status, "shaky", "with the change");
+  },
+  "a shared map: others' changes arrive while you type, and a save keeps everyone's": async () => {
+    const srv = fakeServer(JSON.stringify(FIXTURE));
+    window.__acFakeShared = n => (n === "team" ? srv.backend : null);
+    try {
+      ac.local.clearAll(); ac.local.setPref("me", { name: "Tess", who: "u-tess" });
+      await loadApp("&shared=team");
+      eq([S().title, $(".brand .sharedtag")?.textContent], ["Test map", "Shared · saved"], "the shared map opens, and says it is shared");
+      const tb = D.getElementById("ct-b");
+      tb.focus(); tb.textContent = "Mine B"; tb.dispatchEvent(new W.Event("input", { bubbles: true }));
+      srv.push(edit(srv.text, (m, c) => { c("c").status = "backed"; }));
+      await tick(30); await frames();
+      eq([claim("c").status, claim("b").text], ["backed", "Mine B"], "their change arrives, mine stays");
+      eq(D.activeElement && D.activeElement.id, "ct-b", "the cursor stays in my field");
+      srv.text = edit(srv.text, (m, c) => { c("b").status = "question"; });   // saved, but not heard here yet
+      await tick(2300);
+      const saved = JSON.parse(srv.text), sv = id => saved.sections.flatMap(x => x.claims).find(c => c.id === id);
+      eq([sv("b").text, sv("b").status, sv("c").status], ["Mine B", "question", "backed"], "my save keeps their changes too");
+      await tick(30); await frames();
+      eq(claim("b").status, "question", "and brings the one I had not seen");
+      eq($(".sharedtag").textContent, "Shared · saved", "saved");
+      tb.blur(); ac.undo(); await frames();
+      eq([claim("b").text, claim("b").status, claim("c").status], ["Claim B", "question", "backed"], "undo takes back my change only");
+      await tick(2300);
+      eq(JSON.parse(srv.text).sections[0].claims[1].text, "Claim B", "and the undo is saved");
+    } finally { delete window.__acFakeShared; await loadApp(); }
   },
 };
 
