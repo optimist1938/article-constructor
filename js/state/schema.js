@@ -51,6 +51,18 @@ export function validate(S) {
   str(S.title, "title"); str(S.thesis, "thesis");
   if (!Array.isArray(S.sections)) return [...err, "sections should be a list"];
   const ids = new Set(), claimIds = new Set();
+  // A comment's mentions and writer, and its replies (each with its own).
+  const notes = (o, w) => {
+    if (o.noteRefs != null && !(Array.isArray(o.noteRefs) && o.noteRefs.every(r => r && typeof r.src === "string" && typeof r.at === "string"))) err.push(`${w}: noteRefs should be a list of { src, at }`);
+    if (o.noteBy != null && !(o.noteBy && typeof o.noteBy.who === "string" && o.noteBy.who && ["name", "time"].every(k => o.noteBy[k] == null || typeof o.noteBy[k] === "string")))
+      err.push(`${w}: noteBy should be { name, who, time }`);
+    if (o.replies == null) return;
+    if (!Array.isArray(o.replies)) { err.push(`${w}: replies should be a list`); return; }
+    o.replies.forEach((r, k) => {
+      if (!r || typeof r.id !== "string" || !r.id || typeof r.note !== "string") { err.push(`${w}, reply ${k + 1}: needs id and note`); return; }
+      notes({ noteRefs: r.noteRefs, noteBy: r.noteBy }, `${w}, reply ${k + 1}`);
+    });
+  };
   S.sections.forEach((sec, i) => {
     const w = `section ${i + 1}`;
     if (typeof sec.id !== "string" || !sec.id) err.push(`${w}: missing id`);
@@ -58,7 +70,7 @@ export function validate(S) {
     if (!KINDS[sec.kind]) err.push(`${w}: kind should be one of ${Object.keys(KINDS).join(", ")}`);
     str(sec.title, `${w} title`);
     if (sec.note != null) str(sec.note, `${w} note`);
-    if (sec.noteRefs != null && !(Array.isArray(sec.noteRefs) && sec.noteRefs.every(r => r && typeof r.src === "string" && typeof r.at === "string"))) err.push(`${w}: noteRefs should be a list of { src, at }`);
+    notes(sec, w);
     if (!Array.isArray(sec.claims)) { err.push(`${w}: claims should be a list`); return; }
     sec.claims.forEach((c, j) => {
       const cw = `${w}, claim ${j + 1}`;
@@ -74,6 +86,7 @@ export function validate(S) {
         if (c.chart != null && !["bar", "line", "dot"].includes(c.chart)) err.push(`${cw}: chart should be "bar", "line" or "dot"`);
         if (c.mark != null && !STATUS.includes(c.mark)) err.push(`${cw}: mark should be one of ${STATUS.join(", ")}`);
         if (c.note != null) str(c.note, `${cw} note`);
+        notes(c, cw);
         return;
       }
       if (c.link != null) { if (typeof c.link !== "string" || !S.sections.some(x => x.id === c.link)) err.push(`${cw}: link should name a section`); return; }
@@ -83,7 +96,8 @@ export function validate(S) {
       if (!Array.isArray(c.evidence)) err.push(`${cw}: evidence should be a list`);
       else c.evidence.forEach((e, k) => { if (!e || typeof e.src !== "string" || !e.src) err.push(`${cw}, source ${k + 1}: missing src`); });
       if (c.from != null && !(Array.isArray(c.from) && c.from.every(x => typeof x === "string"))) err.push(`${cw}: from should be a list of claim ids`);
-      if (c.noteRefs != null && !(Array.isArray(c.noteRefs) && c.noteRefs.every(r => r && typeof r.src === "string" && typeof r.at === "string"))) err.push(`${cw}: noteRefs should be a list of { src, at }`);
+      notes(c, cw);
+      if (c.by != null && !(Array.isArray(c.by) && c.by.every(a => a && typeof a.who === "string" && a.who && (a.name == null || typeof a.name === "string")))) err.push(`${cw}: by should be a list of { name, who }`);
       if (c.images != null && !(Array.isArray(c.images) && c.images.every(p => p && typeof p.src === "string" && p.src))) err.push(`${cw}: images should be a list of { src }`);
       if (c.row != null && !Number.isInteger(c.row)) err.push(`${cw}: row should be a whole number`);
     });

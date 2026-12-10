@@ -8,7 +8,7 @@
 
 import { h, toast } from "../ui/dom.js";
 import { store, act } from "../state/store.js";
-import { allClaims, claimRef, secName } from "../state/model.js";
+import { allClaims, allNotes, claimRef, secName } from "../state/model.js";
 import { parsePaper, paperRef, citeWho, venueShort, normTitle } from "./parse.js";
 import { autocomplete, workMeta, findByText, netMsg } from "./openalex.js";
 import { lookupPaper } from "./chips.js";
@@ -24,11 +24,9 @@ function mapPapers() {
     if (name && !o.names.includes(name) && name !== (o.meta && o.meta.title)) o.names.push(name);
     seen.set(ev.src, o);
   };
-  for (const x of allClaims(store.S)) {
+  for (const x of allClaims(store.S))
     for (const ev of x.evidence || []) { note(ev, ev.label); if (ev.label && !seen.get(ev.src)?.label) seen.get(ev.src).label = ev.label; }
-    for (const r of x.noteRefs || []) note(r, r.at);
-  }
-  for (const sec of store.S.sections) for (const r of sec.noteRefs || []) note(r, r.at);
+  for (const x of allNotes(store.S)) for (const r of x.noteRefs || []) note(r, r.at);
   for (const o of seen.values()) o.hay = normTitle(o.names.join(" ") + " " + (o.meta ? o.meta.title + " " + (o.meta.authors || []).join(" ") + " " + venueShort(o.meta.venue) + " " + o.meta.year : o.src));
   return [...seen.values()];
 }

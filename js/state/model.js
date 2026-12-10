@@ -14,6 +14,12 @@ export const MODES = {
 export const uid = p => p + Math.random().toString(36).slice(2, 8);
 export const secById = (S, id) => S.sections.find(x => x.id === id);
 export const allClaims = S => S.sections.flatMap(x => x.claims);
+// A comment thread on a claim or a section: the comment itself (the object's own `note`, `noteRefs`, `noteBy`), then
+// each of its `replies`, which carry the same three fields. `noteBy` is { name, who, time }: who wrote it.
+export const thread = o => o.note ? [o, ...(o.replies || [])] : [];
+export const byName = e => e.noteBy ? e.noteBy.name || "Someone" : "";
+// Every comment and reply on the map (to find the papers they mention).
+export const allNotes = S => [...allClaims(S), ...S.sections].flatMap(x => [x, ...(x.replies || [])]);
 
 export function claimRef(S, id) {
   for (const x of S.sections) {

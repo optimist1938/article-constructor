@@ -379,9 +379,28 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 .details .from{justify-self:end}
 .qfix{display:block;font-size:12px;color:var(--ink-3);margin-top:2px}
 
-/* comments: what bothers you about a claim (the claim's `note`) */
-.comment{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:start;margin-top:2px;padding:4px 4px 4px 8px;
+/* comments: what bothers you about a claim (the claim's `note`), with replies; each signed with its writer's name */
+.comment{display:flex;flex-direction:column;gap:2px;margin-top:2px;padding:4px 4px 4px 8px;
   background:color-mix(in srgb, var(--accent) 7%, var(--sheet));border:1px solid color-mix(in srgb, var(--accent) 35%, transparent);border-radius:8px}
+.cthread{display:flex;flex-direction:column;gap:4px}
+.centry{display:grid;grid-template-columns:17px minmax(0,1fr) auto;gap:6px;align-items:start}
+.centry.reply{border-top:1px dashed color-mix(in srgb, var(--accent) 30%, transparent);padding-top:4px}
+.cmain{min-width:0;display:flex;flex-direction:column}
+.cby{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:11.5px;line-height:1.3;color:var(--ink-3);min-width:0}
+.cby-name{flex:0 1 auto;min-width:0;font-weight:600;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cby-time{flex:none;white-space:nowrap}
+/* a claim's authors: everyone who wrote or edited its text */
+.cauthors{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 5px;font-size:11.5px;line-height:1.3;color:var(--ink-3);margin-top:2px}
+.cauthors .csep{color:var(--ink-3)}
+input.cby-name{font:inherit;font-weight:600;color:var(--ink-2);border:0;border-bottom:1px dashed transparent;background:none;padding:0;margin:0;max-width:100%;border-radius:0;
+  field-sizing:content;min-width:4ch}
+input.cby-name:hover,input.cby-name:focus{outline:none;border-bottom-color:var(--ink-3)}
+input.cby-name::placeholder{font-weight:400;font-style:italic;color:var(--accent);opacity:1}
+.cfield[contenteditable="false"]{cursor:default}
+.creply{align-self:flex-start;margin-left:23px;border:0;background:none;padding:0 0 1px;font-size:12px;color:var(--accent);opacity:0;transition:opacity .12s}
+.creply:hover{text-decoration:underline}
+.comment:hover .creply,.comment:focus-within .creply{opacity:1}
+@media (hover:none){.creply{opacity:1}}
 .cicon{color:var(--ink-2);line-height:1;padding-top:3px}
 .bubble{display:inline-block;vertical-align:-2px;flex:none}
 .cadd{display:inline-flex;align-items:center;gap:4px}
@@ -394,7 +413,7 @@ body.citedragging,body.citedragging *{cursor:grabbing!important;user-select:none
 .mention.editing{outline:1.5px dashed currentColor;outline-offset:1px}
 .comment:focus-within{border-color:var(--accent)}
 .cdel{border:0;background:none;color:var(--ink-3);padding:0 4px;font-size:14px;line-height:1.3;opacity:0;transition:opacity .12s}
-.comment:hover .cdel,.comment:focus-within .cdel{opacity:1}
+.centry:hover .cdel,.centry:focus-within .cdel{opacity:1}
 @media (hover:none){.cdel{opacity:.6}}
 .cdel:hover{color:var(--missing)}
 .qgrp.cmts{color:var(--accent)}

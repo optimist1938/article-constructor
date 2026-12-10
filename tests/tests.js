@@ -7,6 +7,7 @@
 import { parsePaper } from "../js/refs/parse.js";
 import { migrate, validate, parseMap, SCHEMA_VERSION } from "../js/state/schema.js";
 import { syncLinks } from "../js/state/model.js";
+import { outlineText } from "../js/storage/file.js";
 
 const FIXTURE = {
   schemaVersion: 1, mode: "plan", title: "Test map", thesis: "A thesis.",
@@ -71,6 +72,7 @@ async function loadApp() {
 // A fresh copy of the fixture, opened in section `sec`.
 async function fresh(sec = "s1") {
   ac.local.clearAll();
+  ac.local.setPref("me", { name: "Tess", who: "u-tess" });   // a name for comments, so a new one opens on its text
   ac.importText(JSON.stringify(FIXTURE));
   $(`[data-sid="${sec}"]`).click();
   await frames();
@@ -550,6 +552,59 @@ const tests = {
     assert($$(".queue .qcomment").some(x => x.textContent.includes("same data")), "the Gaps list shows it under Comments");
     $('.claim[data-cid="b"] .cdel').click(); await frames();
     eq(claim("b").note, "", "deleted");
+  },
+  "comments and replies are signed with their writer's name; only the writer can edit them": async () => {
+    await fresh();
+    ac.local.setPref("me", { name: "", who: "u-ann" }); ac.act(() => {}); await frames();
+    const q = sel => $('.claim[data-cid="b"] ' + sel), qq = sel => $$('.claim[data-cid="b"] ' + sel);
+    q(".cadd").click(); await frames();
+    const name = q(".centry input.cby-name");
+    assert(name && D.activeElement === name, "no name yet: a new comment asks for one first");
+    name.value = "Ann"; name.dispatchEvent(new W.Event("change", { bubbles: true }));
+    const field = D.getElementById("cm-b");
+    typeIn(field, "Same data?"); field.blur(); await frames();
+    eq([claim("b").noteBy.name, claim("b").noteBy.who], ["Ann", "u-ann"], "the comment is signed");
+    q(".creply").click(); await frames();
+    let rf = qq(".centry.reply .cfield").at(-1);
+    assert(rf && D.activeElement === rf, "the name is known: a reply opens with the cursor in its text");
+    rf.blur(); await frames();
+    assert(!qq(".centry.reply").length && !claim("b").replies, "a reply left empty disappears");
+    q(".creply").click(); await frames();
+    rf = qq(".centry.reply .cfield").at(-1); typeIn(rf, "Yes, the same split"); rf.blur(); await frames();
+    eq(claim("b").replies.map(r => [r.note, r.noteBy.name]), [["Yes, the same split", "Ann"]], "the reply is signed too");
+    // Someone else opens the map.
+    ac.local.setPref("me", { name: "Bob", who: "u-bob" });
+    ac.act(() => {}); await frames();
+    eq(D.getElementById("cm-b").contentEditable, "false", "someone else's comment cannot be edited");
+    eq(q(".cby-name").textContent, "Ann", "it shows who wrote it");
+    q(".creply").click(); await frames();
+    rf = qq(".centry.reply .cfield").at(-1); typeIn(rf, "Then say so"); rf.blur(); await frames();
+    eq(claim("b").replies.map(r => r.noteBy.name), ["Ann", "Bob"], "each reply has its own writer");
+    assert($$(".queue .qcomment").some(x => x.textContent.includes("Ann: Same data? · 2 replies")), "the Gaps list says who wrote it and how many replies");
+    assert(outlineText(ac.store.S).includes("  - comment (Ann): Same data?\n  - reply (Ann): Yes, the same split\n  - reply (Bob): Then say so"), "the outline names the writers");
+    eq(validate(ac.store.S), [], "the map is still valid");
+    // Bob renames himself: his reply follows, Ann's comment does not.
+    const mine = qq("input.cby-name").at(-1);
+    mine.value = "Robert"; mine.dispatchEvent(new W.Event("change", { bubbles: true }));
+    eq([claim("b").noteBy.name, ...claim("b").replies.map(r => r.noteBy.name)], ["Ann", "Ann", "Robert"], "a new name goes on your own comments only");
+    // Deleting the comment that starts the thread: the first reply starts it now.
+    q(".cdel").click(); await frames();
+    eq([claim("b").note, claim("b").noteBy.name, claim("b").replies.length], ["Yes, the same split", "Ann", 1], "the first reply moves up");
+  },
+  "a claim lists everyone who wrote or edited its text": async () => {
+    await fresh();
+    const text = () => D.getElementById("ct-b"), line = () => $('.claim[data-cid="b"] .cauthors');
+    assert(line().hidden && !claim("b").by, "no authors known yet");
+    text().focus(); text().textContent = "Claim B, reworded"; text().dispatchEvent(new W.Event("input", { bubbles: true })); text().blur(); await frames();
+    eq(claim("b").by, [{ name: "Tess", who: "u-tess" }], "the writer is its author");
+    assert(!line().hidden && line().querySelector("input.cby-name").value === "Tess", "shown on the card, your own name can be changed there");
+    ac.local.setPref("me", { name: "Bob", who: "u-bob" }); ac.act(() => {}); await frames();
+    text().focus(); text().textContent = "Claim B, reworded again"; text().dispatchEvent(new W.Event("input", { bubbles: true })); text().blur();
+    text().focus(); text().textContent = "Claim B, once more"; text().dispatchEvent(new W.Event("input", { bubbles: true })); text().blur(); await frames();
+    eq(claim("b").by.map(a => a.name), ["Tess", "Bob"], "an editor is added once, after the first writer");
+    eq(line().textContent.replace(/\s+/g, ""), "Tess·", "someone else's name is plain text, yours a field");
+    assert(outlineText(ac.store.S).includes("  - by Tess, Bob"), "the outline names them");
+    eq(validate(ac.store.S), [], "the map is still valid");
   },
   "@ mentions a paper in a claim's text too": async () => {
     await fresh();

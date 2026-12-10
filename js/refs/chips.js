@@ -5,7 +5,7 @@
 
 import { h, toast, pencilIcon } from "../ui/dom.js";
 import { store, act, quietAct } from "../state/store.js";
-import { allClaims, claimRef } from "../state/model.js";
+import { allClaims, allNotes, claimRef } from "../state/model.js";
 import { paperRef, citeWho, venueShort } from "./parse.js";
 import { lookupMeta, netMsg } from "./openalex.js";
 
@@ -24,7 +24,7 @@ export async function lookupPaper(src) {
     return;
   }
   lookState.delete(src);
-  quietAct(() => { for (const x of [...allClaims(store.S), ...store.S.sections]) for (const ev of [...(x.evidence || []), ...(x.noteRefs || [])]) if (ev.src === src && !ev.meta) ev.meta = JSON.parse(JSON.stringify(meta)); });
+  quietAct(() => { for (const ev of [...allClaims(store.S).flatMap(x => x.evidence || []), ...allNotes(store.S).flatMap(x => x.noteRefs || [])]) if (ev.src === src && !ev.meta) ev.meta = JSON.parse(JSON.stringify(meta)); });
 }
 
 // Group colours for reference chips. A colour belongs to the one chip it was given on: the same paper cited on another
@@ -289,7 +289,7 @@ addEventListener("scroll", () => hideRef(true), { passive: true });
 document.addEventListener("mouseover", e => {
   const m = e.target.closest && e.target.closest(".rich .mention[data-src]");
   if (!m || (e.relatedTarget && m.contains(e.relatedTarget))) return;
-  const src = m.dataset.src, ev = allClaims(store.S).flatMap(c => [...(c.evidence || []), ...(c.noteRefs || [])]).find(x => x.src === src && x.meta);
+  const src = m.dataset.src, ev = [...allClaims(store.S).flatMap(c => c.evidence || []), ...allNotes(store.S).flatMap(x => x.noteRefs || [])].find(x => x.src === src && x.meta);
   const meta = ev && ev.meta, p = paperRef(src);
   showTip(m, meta && meta.title ? meta.title + (meta.year ? ` (${meta.year})` : "") : m.dataset.title || (p ? p.label : src));
   m.addEventListener("mouseleave", hideTip, { once: true });

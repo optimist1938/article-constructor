@@ -35,6 +35,32 @@
         "additionalProperties": false
       }
     },
+    "noteBy": {
+      "type": "object",
+      "description": "Who wrote a comment or a reply, and when. Absent on comments written before comments were signed.",
+      "required": ["who"],
+      "properties": {
+        "name": { "type": "string", "description": "The writer's name, as they gave it in their browser (may be empty)." },
+        "who": { "type": "string", "minLength": 1, "description": "A random id for the writer's browser: their comments stay theirs when they change their name. Only they can edit their comments." },
+        "time": { "type": "string", "description": "When it was written (ISO 8601)." }
+      },
+      "additionalProperties": false
+    },
+    "replies": {
+      "type": "array",
+      "description": "Replies to the comment in `note`, oldest first.",
+      "items": {
+        "type": "object",
+        "required": ["id", "note"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "note": { "type": "string", "description": "The reply. May mention papers and sections as \"@<at>\" (see noteRefs)." },
+          "noteRefs": { "$ref": "#/$defs/noteRefs" },
+          "noteBy": { "$ref": "#/$defs/noteBy" }
+        },
+        "additionalProperties": false
+      }
+    },
     "richHtml": {
       "type": "string",
       "description": "Formatted copy of the plain-text field next to it: only <b> <i> <u> <s> <br> and <span class=\"tc-<colour> hc-<colour>\">. When absent, the plain text is shown."
@@ -51,6 +77,8 @@
         "purposeHtml": { "$ref": "#/$defs/richHtml" },
         "note": { "type": "string", "description": "A comment on the structure: should this be a section of its own, merged, moved? May mention papers and sections as \"@<at>\" (see noteRefs)." },
         "noteRefs": { "$ref": "#/$defs/noteRefs" },
+        "noteBy": { "$ref": "#/$defs/noteBy" },
+        "replies": { "$ref": "#/$defs/replies" },
         "claims": { "type": "array", "items": { "$ref": "#/$defs/claim" }, "description": "In reading order." }
       },
       "additionalProperties": false
@@ -80,6 +108,8 @@
           "description": "backed: the evidence exists. shaky: weak or disputed. missing: no evidence yet. question: an open decision, or a point the authors should answer."
         },
         "text": { "type": "string" },
+        "by": { "type": "array", "description": "Who wrote the claim: everyone who wrote or edited its text, first writer first. `who` is a random id for the writer's browser (see noteBy).",
+          "items": { "type": "object", "required": ["who"], "properties": { "name": { "type": "string" }, "who": { "type": "string", "minLength": 1 } }, "additionalProperties": false } },
         "html": { "$ref": "#/$defs/richHtml" },
         "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
         "from": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "description": "Ids of the claims this one rests on (arrows point from them to this claim). May name claims in other sections." },
@@ -87,7 +117,9 @@
         "where": { "type": "string", "description": "Where the paper supports or makes the claim: page, section, figure, table, e.g. \"p. 4, §3.2, Fig. 2\"." },
         "fix": { "type": "string", "description": "For a gap: what evidence would close it." },
         "note": { "type": "string", "description": "A comment on the claim: what bothers you about it. Shown as a bubble under the card and listed under Comments in the Gaps panel. May mention papers as \"@<at>\" (see noteRefs)." },
-        "noteRefs": { "$ref": "#/$defs/noteRefs" }
+        "noteRefs": { "$ref": "#/$defs/noteRefs" },
+        "noteBy": { "$ref": "#/$defs/noteBy" },
+        "replies": { "$ref": "#/$defs/replies" }
       },
       "additionalProperties": false
     },

@@ -1,6 +1,6 @@
 // Maps as files: export to .json, import from .json, and the outline as Markdown.
 
-import { KINDS, SNAME, labelOf, figLabel } from "../state/model.js";
+import { KINDS, SNAME, labelOf, figLabel, thread } from "../state/model.js";
 import { SCHEMA_VERSION } from "../state/schema.js";
 import { richMd, richOf, richPlain } from "../ui/richtext.js";
 import { citeWho } from "../refs/parse.js";
@@ -37,6 +37,8 @@ export function pickFile() {
 
 // The whole map as a Markdown outline (for pasting into a document or a chat).
 export function outlineText(S) {
+  // A comment's writer, as " (Sam)"; nothing for a comment written before comments were signed.
+  const by = e => e.noteBy ? ` (${e.noteBy.name || "someone"})` : "";
   const out = [`# ${S.title}`, "", `Thesis: ${richMd(richOf(S, "thesisHtml", "thesis"))}`, ""];
   for (const kind of Object.keys(KINDS)) {
     const secs = S.sections.filter(x => x.kind === kind); if (!secs.length) continue;
@@ -45,7 +47,7 @@ export function outlineText(S) {
       out.push(`### ${labelOf(S, sec)}. ${sec.title}`);
       if (sec.purpose) out.push(`_Point:_ ${richMd(richOf(sec, "purposeHtml", "purpose"))}`);
       if (sec.doubt) out.push("_Unsure about this section._");
-      if (sec.note) out.push(`_Structure comment:_ ${sec.note}`);
+      thread(sec).forEach((e, k) => out.push(`_${k ? "Reply" : "Structure comment"}${by(e)}:_ ${e.note}`));
       for (const c of sec.claims) {
         if (c.link) continue;   // a subsection block: the subsection follows as its own heading
         if (c.fig === "table") {   // a table, as a Markdown table
@@ -55,7 +57,7 @@ export function outlineText(S) {
             ...c.cells.slice(1).map(r => "| " + r.map(cell).join(" | ") + " |"), "");
           if (c.view === "chart") out.push(`_Shown as a ${{ line: "line", dot: "dot" }[c.chart] || "bar"} chart._`, "");
           if (c.mark) out.push(`_Status: ${c.mark}._`, "");
-          if (c.note) out.push(`_Comment:_ ${c.note}`, "");
+          thread(c).forEach((e, k) => out.push(`_${k ? "Reply" : "Comment"}${by(e)}:_ ${e.note}`, ""));
           continue;
         }
         if (c.fig) {   // a photo or a drawing: its number and caption
@@ -65,9 +67,12 @@ export function outlineText(S) {
         out.push(`- [${SNAME[c.status]}] ${richMd(richOf(c, "html", "text"))}${c.where ? ` (${c.where})` : ""}`);
         for (const ev of c.evidence) out.push(`  - ${ev.meta ? `${citeWho(ev.meta)} ${ev.meta.year}, "${ev.meta.title}"${ev.meta.venue ? ", " + ev.meta.venue : ""}, ` : ""}${ev.idea ? "Idea: " : ""}${ev.src}${ev.venue ? " (" + ev.venue + ")" : ""}${ev.note ? " · " + ev.note : ""}`);
         if (c.images?.length) out.push(`  - ${c.images.length === 1 ? "a photo" : c.images.length + " photos"}${c.images.some(p => p.caption) ? ": " + c.images.map(p => p.caption).filter(Boolean).join("; ") : ""}`);
+        if (c.by?.length) out.push(`  - by ${c.by.map(a => a.name || "someone").join(", ")}`);
         if (c.fix) out.push(`  - would fix it: ${c.fix}`);
-        if (c.note) out.push(`  - comment: ${c.note}`);
-        for (const r of c.noteRefs || []) out.push(`    - @${r.at}: ${r.meta ? `"${r.meta.title}", ` : ""}${r.src}`);
+        thread(c).forEach((e, k) => {
+          out.push(`  - ${k ? "reply" : "comment"}${by(e)}: ${e.note}`);
+          for (const r of e.noteRefs || []) out.push(`    - @${r.at}: ${r.meta ? `"${r.meta.title}", ` : ""}${r.src}`);
+        });
       }
       out.push("");
     }

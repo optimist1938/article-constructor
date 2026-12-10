@@ -2,7 +2,7 @@
 
 import { h, toast, bubbleIcon } from "../ui/dom.js";
 import { store, act, changed, undo, snapshot, endTyping } from "../state/store.js";
-import { STATUS, SNAME, KINDS, uid, secById, allClaims, claimRef, labelOf, parentOf, own, counts, claimNo, worstStatus, secName, figLabel } from "../state/model.js";
+import { STATUS, SNAME, KINDS, uid, secById, allClaims, byName, claimRef, labelOf, parentOf, own, counts, claimNo, worstStatus, secName, figLabel } from "../state/model.js";
 import { richField, richOf, plainField } from "../ui/richtext.js";
 import { paperRef } from "../refs/parse.js";
 import { mathField } from "../ui/math.js";
@@ -15,10 +15,12 @@ import { mediaCard, photoStrip, pickPhotos } from "./media.js";
 import { newDrawing, drawingPainted } from "./draw.js";
 import { deleteSection, addSubsection } from "../ui/panels.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
+import { me, isMe, setMyName } from "../storage/me.js";
 
 // Claims whose detail fields (where / what would fix it) are open for editing. View state, not saved.
 // Closed, `where` shows as a tag in the card's meta row and `fix` as a line under the card.
-// The claim's `note` is its comment: a bubble under the card, shown whenever it is not empty (see commentBox).
+// The claim's `note` is its comment, and `replies` the replies to it: a bubble under the card, shown whenever it is
+// not empty (see commentBox).
 const openDetails = new Set();
 
 export function paintMain(focusClaim) {
@@ -84,7 +86,13 @@ export function paintMain(focusClaim) {
 function claimCard(sec, c, i) {
   const S = store.S;
   const text = richField({ id: "ct-" + c.id, cls: "ctext", html: richOf(c, "html", "text"), label: `Claim ${i + 1}`, placeholder: "Claim",
-    snapKey: "ct" + c.id, onchange: (html, txt) => { c.html = html; c.text = txt; changed(); paintQueue(); drawArrows(); } });
+    snapKey: "ct" + c.id, onchange: (html, txt) => {
+      c.html = html; c.text = txt;
+      const m = me();   // whoever writes or edits the text is one of the claim's authors
+      if (!(c.by || []).some(a => a.who === m.who)) { (c.by ||= []).push({ name: m.name, who: m.who }); const n = authorsLine(c); authors.replaceWith(n); authors = n; }
+      changed(); paintQueue(); drawArrows();
+    } });
+  let authors = authorsLine(c);
   const num = numButton(sec, c, i + 1, `Claim ${i + 1}, ${SNAME[c.status]}`);
   // Premises in other sections show as "← §2.3" links.
   const external = c.from.map(id => claimRef(S, id)).filter(r => r && r.sec !== sec);
@@ -114,7 +122,8 @@ function claimCard(sec, c, i) {
       citeBlock(c),
       comment.box,
       !open && c.fix && h("button", { class: "fixline", title: "What would fix this gap (click to edit)", onclick: () => openIt("fix") }, h("b", {}, "Would fix it: "), c.fix),
-      open && details(c)),
+      open && details(c),
+      authors),
     h("button", { class: "tbtn x", "aria-label": "Delete claim", title: "Delete claim",
       onclick: () => deleteCard(c, "Claim deleted") }, "×"));
 }
@@ -190,10 +199,56 @@ function linkCard(sec, c) {
         h("button", { class: "ibtn go", title: "Open this subsection", onclick: go }, "Open →"))));
 }
 
-// A comment, on a claim (what bothers you about it) or on a section (a question about the structure): stored as the
-// claim's or section's `note`. A non-empty comment always shows as a bubble. "comment" opens an empty one; leaving it
-// empty closes it again (shown or hidden only, never a repaint, which would swallow the click that caused it).
-// The comment is edited in place, mentions included: typing "@" picks a paper or a section (see mentionInput) and puts
+const mine = e => !!e.noteBy && isMe(e.noteBy.who);
+// Your new name goes on every comment, reply and claim you wrote (on this map), and on what you write from now on.
+function renameMe(name) {
+  if (name === me().name) return;
+  snapshot();
+  setMyName(store.S, name);
+  for (const inp of els.main.querySelectorAll("input.cby-name")) if (inp !== document.activeElement) { inp.value = name; fitName(inp); }
+  changed(); paintQueue(); paintRail();
+}
+// Your name where it shows on something you wrote: click it to change it. Enter or Escape goes on to `next`.
+function nameInput(value, next) {
+  const inp = h("input", { class: "cby-name", value, placeholder: "Your name",
+    "aria-label": "Your name, shown on what you write", title: "Your name, shown on your claims, comments and replies (click to change)",
+    oninput: () => fitName(inp),
+    onkeydown: ev => {
+      if (ev.key === "Enter") { ev.preventDefault(); next(); }
+      if (ev.key === "Escape") { inp.value = me().name; fitName(inp); next(); }
+    },
+    onchange: () => renameMe(inp.value.trim()) });
+  fitName(inp);
+  return inp;
+}
+// Who wrote a claim: everyone who wrote or edited its text, first writer first (`by`: [{ name, who }]).
+function authorsLine(c) {
+  const by = c.by || [];
+  if (!by.length) return h("div", { class: "cauthors", hidden: true });
+  const line = h("div", { class: "cauthors", title: "Wrote or edited this claim" });
+  by.forEach((a, k) => line.append(...(k ? [h("span", { class: "csep" }, "·")] : []),
+    isMe(a.who) ? nameInput(a.name, () => line.querySelector("input")?.blur()) : h("span", { class: "cby-name" }, a.name || "Someone")));
+  return line;
+}
+const fitName = inp => { inp.size = Math.max(4, (inp.value || inp.placeholder).length + 1); };
+// "3 Dec", or "3 Dec 2025" for another year; the full date and time on hover.
+function when(t) {
+  const d = new Date(t);
+  if (!t || isNaN(d)) return null;
+  const year = d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {};
+  return h("time", { class: "cby-time", datetime: t, title: d.toLocaleString() }, d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...year }));
+}
+
+// A comment, on a claim (what bothers you about it) or on a section (a question about the structure), with its replies.
+// The comment is stored as the claim's or section's `note`; replies in its `replies`, each { id, note, noteRefs?,
+// noteBy }. A non-empty comment always shows as a bubble. "comment" opens an empty one; leaving it empty closes it
+// again (shown or hidden only, never a repaint, which would swallow the click that caused it).
+// Every comment and reply is signed (`noteBy`: { name, who, time }) when its first letter is typed, with the name you
+// gave in this browser. The name shows above the text, with the date; an old comment written before comments were
+// signed shows none. Only your own comments and replies can be edited (click your name to change it); anyone's can be
+// deleted, and deleting the comment that starts a thread makes the first reply start it.
+// "Reply" under a comment adds a reply; one left empty disappears when you leave it.
+// The text is edited in place, mentions included: typing "@" picks a paper or a section (see mentionInput) and puts
 // in a tag with its name. A paper's name is edited right inside the tag; every name given to a paper becomes a name you
 // can call it by in later mentions. Stored as text with "@<name>" plus `noteRefs`, one { src, at, meta?, label?, color? }
 // per mention, `at` being the name; a section is { src: "sec:<id>", at }.
@@ -210,35 +265,76 @@ function toggleDoubt(sec) {
   });
 }
 function commentBox(o, { id, label, placeholder, title, after, sections = true }) {
-  const has = () => !!(o.note || "").trim();
-  const field = h("div", { id, class: "cfield", contenteditable: "true", role: "textbox", "aria-multiline": "true",
-    "aria-label": label, "data-ph": placeholder,
-    onfocus: () => endTyping(),
-    oninput: () => {
-      snapshot(id);
-      const r = readComment(field);
-      o.note = r.note; if (r.refs.length) o.noteRefs = r.refs; else delete o.noteRefs;
-      changed(); after();
-    },
-    onkeydown: e => {
-      if (e.defaultPrevented) return;
-      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); document.execCommand("insertLineBreak"); }
-      if (e.key === "Escape") field.blur();
-    },
-    onpaste: e => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); } });
-  field.append(...commentNodes(o));
-  mentionInput(field, mentionEl, { sections });
-  mathField(field);
-  const box = h("div", { class: "comment", hidden: !has() },
-    h("span", { class: "cicon" }, bubbleIcon()), field,
-    h("button", { class: "cdel", "aria-label": "Delete comment", title: "Delete comment", onclick: () => act(() => { o.note = ""; delete o.noteRefs; }) }, "×"));
-  const add = h("button", { class: "from more cadd", hidden: has(), title,
-    onclick: () => { add.hidden = true; box.hidden = false; drawArrows(); field.focus(); } }, bubbleIcon(), "comment");
-  field.addEventListener("blur", () => {
-    hideRef(true);
-    if (has()) return;
-    o.note = ""; delete o.noteRefs; field.replaceChildren(); box.hidden = true; add.hidden = false; drawArrows();
-  });
+  const has = e => !!(e.note || "").trim();
+  const list = h("div", { class: "cthread" });
+  const box = h("div", { class: "comment", hidden: !has(o) }, list);
+  const add = h("button", { class: "from more cadd", hidden: has(o), title,
+    onclick: () => { add.hidden = true; box.hidden = false; drawArrows(); focusEntry(list.firstChild); } }, bubbleIcon(), "comment");
+  const reply = h("button", { class: "creply", hidden: !has(o), title: "Reply to this comment",
+    onclick: () => { const el = entry({ id: uid("r"), note: "" }, false); list.append(el); reply.hidden = true; drawArrows(); focusEntry(el); } }, "Reply");
+  box.append(reply);
+  // A new comment asks for your name first if this browser has none yet.
+  const focusEntry = el => { const n = el.querySelector("input.cby-name"); (n && !n.value ? n : el._field).focus(); };
+  const removeReply = e => { const k = (o.replies || []).indexOf(e); if (k >= 0) o.replies.splice(k, 1); if (o.replies && !o.replies.length) delete o.replies; };
+  const promote = () => {   // the first reply starts the thread
+    const r = o.replies.shift();
+    o.note = r.note;
+    if (r.noteRefs) o.noteRefs = r.noteRefs; else delete o.noteRefs;
+    if (r.noteBy) o.noteBy = r.noteBy; else delete o.noteBy;
+    if (!o.replies.length) delete o.replies;
+  };
+  const clearHead = () => { o.note = ""; delete o.noteRefs; delete o.noteBy; };
+  const sign = e => { const m = me(); e.noteBy = { name: m.name, who: m.who, time: new Date().toISOString() }; };
+
+  function byline(e, field) {
+    if (e.noteBy && !mine(e)) return h("div", { class: "cby" }, h("span", { class: "cby-name" }, byName(e)), when(e.noteBy.time));
+    if (!e.noteBy && has(e)) return null;   // written before comments were signed
+    const inp = nameInput(e.noteBy ? e.noteBy.name : me().name, () => field.focus());
+    return h("div", { class: "cby" }, inp, e.noteBy && when(e.noteBy.time));
+  }
+
+  function entry(e, head) {
+    const fid = head ? id : id + "-" + e.id, ro = !!e.noteBy && !mine(e);
+    const field = h("div", { id: fid, class: "cfield", contenteditable: ro ? "false" : "true", role: "textbox", "aria-multiline": "true",
+      "aria-readonly": ro ? "true" : null, "aria-label": head ? label : "Reply", "data-ph": head ? placeholder : "Reply",
+      onfocus: () => endTyping(),
+      oninput: () => {
+        snapshot(fid);
+        const was = has(e), r = readComment(field);
+        e.note = r.note; if (r.refs.length) e.noteRefs = r.refs; else delete e.noteRefs;
+        if (!was && has(e) && !e.noteBy) { sign(e); const b = byline(e, field); if (b) by.replaceWith(b); by = b || by; }
+        if (!head && has(e) && !(o.replies || []).includes(e)) (o.replies ||= []).push(e);
+        reply.hidden = !has(o) || [...list.children].some(x => !has(x._e));
+        changed(); after();
+      },
+      onkeydown: ev => {
+        if (ev.defaultPrevented) return;
+        if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); document.execCommand("insertLineBreak"); }
+        if (ev.key === "Escape") field.blur();
+      },
+      onpaste: ev => { ev.preventDefault(); document.execCommand("insertText", false, ev.clipboardData.getData("text/plain")); } });
+    field.append(...commentNodes(e));
+    if (!ro) mentionInput(field, mentionEl, { sections });
+    mathField(field);
+    let by = byline(e, field) || h("div", { class: "cby", hidden: true });
+    const el = h("div", { class: "centry" + (head ? "" : " reply") },
+      h("span", { class: "cicon" }, head ? bubbleIcon() : null), h("div", { class: "cmain" }, by, field),
+      h("button", { class: "cdel", "aria-label": head ? "Delete comment" : "Delete reply", title: head ? "Delete comment" : "Delete reply",
+        onclick: () => act(() => { if (!head) removeReply(e); else if (o.replies?.length) promote(); else clearHead(); }) }, "×"));
+    el._e = e; el._field = field;
+    // Leaving an empty comment or reply (its name field counts as inside it) closes it.
+    el.addEventListener("focusout", ev => {
+      if (el.contains(ev.relatedTarget)) return;
+      if (ev.target === field) hideRef(true);
+      if (has(e)) return;
+      if (!head) { removeReply(e); el.remove(); reply.hidden = !has(o); changed(); after(); drawArrows(); return; }
+      if (o.replies?.length) { act(promote); return; }
+      clearHead(); field.replaceChildren(); box.hidden = true; add.hidden = false; drawArrows();
+    });
+    return el;
+  }
+
+  list.append(entry(o, true), ...(has(o) ? o.replies || [] : []).map(r => entry(r, false)));
   return { box, add };
 }
 // A mention tag: the paper's name, in its group colour if it has one. Hover: the paper's full name.

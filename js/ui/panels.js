@@ -3,7 +3,7 @@
 
 import { h, s, bubbleIcon, toast } from "./dom.js";
 import { store, act, undo } from "../state/store.js";
-import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid, parentOf, kidsOf, own, figLabel } from "../state/model.js";
+import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid, parentOf, kidsOf, own, figLabel, thread, byName } from "../state/model.js";
 import { els, select, paintScope } from "./render.js";
 
 const scopeClaims = () => own(store.gapScope === "all" ? allClaims(store.S) : (secById(store.S, store.sel) || { claims: [] }).claims);
@@ -189,9 +189,12 @@ function secondTap(sec, e) {
 }
 // The name turns into a text field. Enter or leaving it saves; Escape cancels.
 // Hover a section's name in the list: its comment, and whether you marked it unsure.
+// Each comment and reply on its own line, with who wrote it.
 function railTip(sec) {
-  const note = (sec.note || "").trim();
-  return sec.doubt ? "Unsure" + (note ? ": " + note : "") : note ? "Structure comment: " + note : null;
+  const lines = thread(sec).filter(e => (e.note || "").trim()).map(e => (byName(e) ? byName(e) + ": " : "") + e.note.trim());
+  const note = lines.join("\n");
+  if (!sec.doubt && !note) return null;
+  return (sec.doubt ? "Unsure" : "Structure comment") + (!note ? "" : lines.length > 1 || byName(sec) ? ":\n" + note : ": " + note);
 }
 function renameInRail(sec) {
   const name = els.rail.querySelector(`.ritem[data-sid="${CSS.escape(sec.id)}"] .rname`);
@@ -255,13 +258,18 @@ export function paintQueue() {
   // Tables' comments too, labelled T1, T2…
   const commented = secs.flatMap(sec => [...own(sec.claims).map((c, i) => ({ sec, c, n: i + 1 })), ...sec.claims.filter(c => c.fig === "table").map(c => ({ sec, c, n: figLabel(S, c) }))]
     .filter(x => (x.c.note || "").trim()));
+  // A comment in the list: who wrote it, its text, and how many replies it has.
+  const said = o => {
+    const n = (o.replies || []).length;
+    return " " + (byName(o) ? byName(o) + ": " : "") + o.note.trim() + (n ? ` · ${n} ${n === 1 ? "reply" : "replies"}` : "");
+  };
   const comments = commented.length + onStructure.length ? [h("div", { class: "qgrp cmts" }, `Comments · ${commented.length + onStructure.length}`),
     ...onStructure.map(sec => h("button", { class: "qitem", onclick: () => { store.gapScope = "sec"; select(sec.id); } },
       h("span", { class: "rlab" }, labelOf(S, sec)),
-      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + ((sec.note || "").trim() || "Marked unsure")), (sec.doubt ? "Unsure · " : "Structure · ") + (sec.title || "Untitled")))),
+      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), (sec.note || "").trim() ? said(sec) : " Marked unsure"), (sec.doubt ? "Unsure · " : "Structure · ") + (sec.title || "Untitled")))),
     ...commented.map(({ sec, c, n }) => h("button", { class: "qitem", onclick: () => select(sec.id, c.id) },
       h("span", { class: "rlab" }, all && !c.fig ? labelOf(S, sec) : n),
-      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), " " + c.note), c.fig ? c.caption || "Table" : c.text || "(empty claim)")))] : [];
+      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), said(c)), c.fig ? c.caption || "Table" : c.text || "(empty claim)")))] : [];
   els.queue.replaceChildren(h("h2", {}, "Gaps"), h("div", { class: "qwhere" }, scopeName()), sw,
     h("p", {}, S.mode === "plan" ? "Claims still to be backed in your paper." : S.mode === "review" ? "Points the authors should answer, with what would fix each." : "Claims the paper supports weakly or not at all."),
     ...(here ? [...block("missing"), ...block("shaky"), ...block("question")] : [h("div", { class: "qnone" }, all ? "No shaky, missing or open claims." : "Nothing shaky, missing or open in this section.")]),

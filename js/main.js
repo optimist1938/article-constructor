@@ -13,6 +13,7 @@ import * as local from "./storage/local.js";
 import { exportText, fileNameFor, download, pickFile, outlineText } from "./storage/file.js";
 import { mapParam, fetchMapText } from "./storage/url.js";
 import { packBlobs, unpackBlobs, sweepBlobs } from "./storage/blobs.js";
+import { me, setMyName } from "./storage/me.js";
 import { els, buildShell, renderAll } from "./ui/render.js";
 import { secById } from "./state/model.js";
 import "./ui/touchhold.js";
@@ -117,13 +118,19 @@ function outline() {
   try { navigator.clipboard.writeText(text).then(() => toast("Outline copied as Markdown"), fallback); } catch (e) { fallback(); }
 }
 function settings() {
+  const name = h("input", { value: me().name, placeholder: "Your name", "aria-label": "Your name" });
   const key = h("input", { type: "password", autocomplete: "off", value: local.getPref("openalexKey", ""), placeholder: "optional", "aria-label": "Your OpenAlex API key" });
   let close;
   close = dialog("Settings",
+    h("label", { class: "setting" }, h("strong", {}, "Your name"), name,
+      h("span", { class: "fine" }, "Shown on the claims, comments and replies you write, so others see who wrote what. Kept in this browser; changing it also changes it on what you wrote on this map.")),
     h("label", { class: "setting" }, h("strong", {}, "Your OpenAlex API key"), key,
       h("span", { class: "fine" }, "Paper details and suggestions come from OpenAlex. Without a key each visitor gets a small free daily allowance of title searches. A free key from openalex.org raises it. The key is stored only in this browser and sent only to OpenAlex with your own requests.")),
     h("div", { class: "row-actions" },
-      h("button", { class: "btn primary", onclick: () => { local.setPref("openalexKey", key.value.trim()); close(); toast("Settings saved"); } }, "Save"),
+      h("button", { class: "btn primary", onclick: () => {
+        local.setPref("openalexKey", key.value.trim());
+        const n = name.value.trim(); if (n !== me().name) act(() => setMyName(store.S, n));
+        close(); toast("Settings saved"); } }, "Save"),
       h("button", { class: "btn", onclick: () => { try { localStorage.removeItem(local.storePrefix + "oa-cache"); } catch (e) {} toast("Paper cache cleared"); } }, "Clear the paper cache")));
 }
 

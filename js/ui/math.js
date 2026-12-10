@@ -157,7 +157,7 @@ export function mathField(field) {
   field.addEventListener("input", e => { if (!e.isComposing) drawFormulas(field, true); });
   field.addEventListener("click", e => {
     const el = e.target.closest(".mx");
-    if (!el || !field.contains(el)) return;
+    if (!el || !field.contains(el) || !field.isContentEditable) return;
     // The formula turns back into its source, with the caret before the closing "$".
     const box = document.createElement("span"); box.className = "mx-src"; box.textContent = el.dataset.src; el.replaceWith(box);
     const t = box.firstChild, r = document.createRange();
