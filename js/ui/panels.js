@@ -5,6 +5,7 @@ import { h, s, bubbleIcon, toast } from "./dom.js";
 import { store, act, undo } from "../state/store.js";
 import { STATUS, SNAME, KINDS, secById, allClaims, labelOf, counts, uid, parentOf, kidsOf, own, figLabel, thread, byName } from "../state/model.js";
 import { els, select, paintScope } from "./render.js";
+import { me } from "../storage/me.js";
 
 const scopeClaims = () => own(store.gapScope === "all" ? allClaims(store.S) : (secById(store.S, store.sel) || { claims: [] }).claims);
 function scopeName() {
@@ -67,7 +68,7 @@ export function paintDial() {
 function newSection(kind, insert) {
   const id = uid(kind[0]);
   keepPlace();
-  act(() => { const sec = { id, kind, title: "New section", purpose: "", claims: [] }; insert(store.S, sec); store.sel = id; store.gapScope = "sec"; });
+  act(() => { const m = me(); const sec = { id, kind, title: "New section", purpose: "", claims: [], by: { name: m.name, who: m.who } }; insert(store.S, sec); store.sel = id; store.gapScope = "sec"; });
   requestAnimationFrame(() => { const sec = secById(store.S, id); if (sec) renameInRail(sec); });
 }
 // "+ add" under a heading: right after the open section (after its subsections, too) when that one is of the same kind;
@@ -227,7 +228,7 @@ export function paintRail() {
     ...S.sections.filter(x => x.kind === kind).map(sec =>
       h("button", { class: "ritem" + (parentOf(S, sec) ? " sub" : "") + (sec.doubt ? " doubt" : ""), "data-sid": sec.id, "aria-current": String(store.gapScope === "sec" && sec.id === store.sel), title: "Double-click to rename · drag to move",
           onclick: e => { if (e.currentTarget.querySelector(".rname-in")) return; if (secondTap(sec, e)) return renameInRail(sec); store.gapScope = "sec"; openFromRail(sec); }, onpointerdown: e => railDrag(e, sec) },
-        h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" + ((sec.note || "").trim() ? " noted" : ""), title: railTip(sec) }, sec.title || "Untitled"), mini(sec.claims),
+        h("span", { class: "rlab" }, labelOf(S, sec)), h("span", { class: "rname" + ((sec.note || "").trim() && !sec.resolved ? " noted" : ""), title: railTip(sec) }, sec.title || "Untitled"), mini(sec.claims),
         h("span", { class: "radd", role: "button", "aria-label": "Add a section after this one", title: "Add a section after this one",
           onclick: e => { e.stopPropagation(); addAfter(sec); } }, "+"),
         h("span", { class: "rdel", role: "button", "aria-label": "Delete this section", title: "Delete this section",
@@ -254,22 +255,35 @@ export function paintQueue() {
     h("button", { "aria-pressed": String(!all), onclick: () => { store.gapScope = "sec"; paintScope(); } }, "This section"),
     h("button", { "aria-pressed": String(all), onclick: () => { store.gapScope = "all"; paintScope(); } }, `All · ${tot.missing + tot.shaky + tot.question}`));
   // Comments after the gaps: first those on the structure (a section's comment), then those on claims of any status.
-  const onStructure = secs.filter(sec => (sec.note || "").trim() || sec.doubt);
+  const allStructure = secs.filter(sec => (sec.note || "").trim() || sec.doubt);
+  const onStructure = allStructure.filter(sec => !sec.resolved);
+  const resStructure = allStructure.filter(sec => sec.resolved && (sec.note || "").trim());
   // Tables' comments too, labelled T1, T2…
-  const commented = secs.flatMap(sec => [...own(sec.claims).map((c, i) => ({ sec, c, n: i + 1 })), ...sec.claims.filter(c => c.fig === "table").map(c => ({ sec, c, n: figLabel(S, c) }))]
+  const allCommented = secs.flatMap(sec => [...own(sec.claims).map((c, i) => ({ sec, c, n: i + 1 })), ...sec.claims.filter(c => c.fig === "table").map(c => ({ sec, c, n: figLabel(S, c) }))]
     .filter(x => (x.c.note || "").trim()));
+  const commented = allCommented.filter(x => !x.c.resolved);
+  const resCommented = allCommented.filter(x => x.c.resolved);
   // A comment in the list: who wrote it, its text, and how many replies it has.
   const said = o => {
     const n = (o.replies || []).length;
     return " " + (byName(o) ? byName(o) + ": " : "") + o.note.trim() + (n ? ` · ${n} ${n === 1 ? "reply" : "replies"}` : "");
   };
-  const comments = commented.length + onStructure.length ? [h("div", { class: "qgrp cmts" }, `Comments · ${commented.length + onStructure.length}`),
-    ...onStructure.map(sec => h("button", { class: "qitem", onclick: () => { store.gapScope = "sec"; select(sec.id); } },
-      h("span", { class: "rlab" }, labelOf(S, sec)),
-      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), (sec.note || "").trim() ? said(sec) : " Marked unsure"), (sec.doubt ? "Unsure · " : "Structure · ") + (sec.title || "Untitled")))),
-    ...commented.map(({ sec, c, n }) => h("button", { class: "qitem", onclick: () => select(sec.id, c.id) },
-      h("span", { class: "rlab" }, all && !c.fig ? labelOf(S, sec) : n),
-      h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), said(c)), c.fig ? c.caption || "Table" : c.text || "(empty claim)")))] : [];
+  const renderStructure = (sec, res) => h("button", { class: "qitem" + (res ? " resolved" : ""), onclick: () => { store.gapScope = "sec"; select(sec.id); } },
+    h("span", { class: "rlab" }, labelOf(S, sec)),
+    h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), res ? " ✓" : "", (sec.note || "").trim() ? said(sec) : " Marked unsure"), (sec.doubt ? "Unsure · " : "Structure · ") + (sec.title || "Untitled")));
+  const renderCommented = ({ sec, c, n }, res) => h("button", { class: "qitem" + (res ? " resolved" : ""), onclick: () => select(sec.id, c.id) },
+    h("span", { class: "rlab" }, all && !c.fig ? labelOf(S, sec) : n),
+    h("span", {}, h("span", { class: "qcomment" }, bubbleIcon(), res ? " ✓" : "", said(c)), c.fig ? c.caption || "Table" : c.text || "(empty claim)"));
+  const resTotal = resStructure.length + resCommented.length;
+  const activeCount = commented.length + onStructure.length;
+  const comments = activeCount || resTotal ? [
+    ...(activeCount ? [h("div", { class: "qgrp cmts" }, `Comments · ${activeCount}`),
+      ...onStructure.map(sec => renderStructure(sec, false)),
+      ...commented.map(x => renderCommented(x, false))] : []),
+    ...(resTotal ? [h("button", { class: "qresolved-toggle", onclick: () => { store.showResolved = !store.showResolved; paintQueue(); } },
+      store.showResolved ? `Hide resolved (${resTotal})` : `Show resolved (${resTotal})`),
+      ...(store.showResolved ? [...resStructure.map(sec => renderStructure(sec, true)), ...resCommented.map(x => renderCommented(x, true))] : [])] : []),
+  ] : [];
   els.queue.replaceChildren(h("h2", {}, "Gaps"), h("div", { class: "qwhere" }, scopeName()), sw,
     h("p", {}, S.mode === "plan" ? "Claims still to be backed in your paper." : S.mode === "review" ? "Points the authors should answer, with what would fix each." : "Claims the paper supports weakly or not at all."),
     ...(here ? [...block("missing"), ...block("shaky"), ...block("question")] : [h("div", { class: "qnone" }, all ? "No shaky, missing or open claims." : "Nothing shaky, missing or open in this section.")]),

@@ -92,12 +92,14 @@ function typeIn(field, text) {
 // A stand-in for the online copy of a shared map (Firebase in the app): the saved text, and the people watching it.
 // push(text): someone else saved. Setting `text` directly: someone saved, but this page has not heard yet.
 function fakeServer(text) {
-  const srv = { text, saves: 0, watchers: [], files: new Map() };
+  const srv = { text, saves: 0, watchers: [], files: new Map(), subs: new Map(), events: [] };
   srv.push = t => { srv.text = t; srv.watchers.forEach(cb => cb(t)); };
   srv.backend = {
     get: async () => srv.text, watch: cb => { srv.watchers.push(cb); }, stop: () => { srv.watchers = []; },
     save: async update => { const t = update(srv.text); srv.saves++; srv.push(t); return t; },
     getFile: async id => srv.files.get(id) || null, putFile: async (id, b) => { srv.files.set(id, b); },
+    putNotifySub: async (who, d) => { srv.subs.set(who, d); },
+    putNotifyEvent: async (id, d) => { srv.events.push(d); },
   };
   return srv;
 }
@@ -878,6 +880,47 @@ const tests = {
       eq([claim("b").text, claim("b").status, claim("c").status], ["Claim B", "question", "backed"], "undo takes back my change only");
       await tick(2300);
       eq(JSON.parse(srv.text).sections[0].claims[1].text, "Claim B", "and the undo is saved");
+    } finally { delete window.__acFakeShared; await loadApp(); }
+  },
+  "resolve and reopen a comment thread; Gaps hides resolved until toggled": async () => {
+    await fresh();
+    ac.local.setPref("me", { name: "Sam", who: "u-sam" });
+    $('.claim[data-cid="a"] .cadd').click();
+    const f = D.getElementById("cm-a");
+    f.textContent = "Check this"; f.dispatchEvent(new W.Event("input", { bubbles: true }));
+    f.blur(); await frames();
+    eq(!$('.claim[data-cid="a"] .cresolve').hidden, true, "resolve button shows on non-empty comment");
+    $('.claim[data-cid="a"] .cresolve').click(); await frames();
+    eq(claim("a").resolved?.who, "u-sam", "resolved metadata recorded");
+    eq(validate(S()), [], "map with resolved thread is valid");
+    eq(!!$('.claim[data-cid="a"] .comment.resolved'), true, "comment has resolved class");
+    eq($('.claim[data-cid="a"] .cthread').hidden, true, "resolved thread is collapsed");
+    eq(!!$('.qresolved-toggle'), true, "Gaps shows resolved toggle");
+    eq($$('.qitem.resolved').length, 0, "resolved item hidden in Gaps by default");
+    $('.qresolved-toggle').click();
+    eq($$('.qitem.resolved').length, 1, "toggle reveals resolved item in Gaps");
+    $('.claim[data-cid="a"] .cshow').click();
+    eq($('.claim[data-cid="a"] .cthread').hidden, false, "Show expands resolved thread");
+    $('.claim[data-cid="a"] .creopen').click(); await frames();
+    eq(!!claim("a").resolved, false, "Reopen clears resolved");
+    eq(!$('.qresolved-toggle'), true, "toggle disappears when none resolved");
+    ac.undo(); await frames();
+    eq(!!claim("a").resolved, true, "undo restores resolved state");
+  },
+  "shared map notifications: resolving another user's thread logs a targeted event": async () => {
+    const initial = edit(JSON.stringify(FIXTURE), (m, c) => {
+      c("a").note = "Please check this";
+      c("a").noteBy = { name: "Alex", who: "u-alex", time: "2026-12-01T10:00:00Z" };
+    });
+    const srv = fakeServer(initial);
+    window.__acFakeShared = n => (n === "team" ? srv.backend : null);
+    try {
+      ac.local.clearAll(); ac.local.setPref("me", { name: "Tess", who: "u-tess" });
+      await loadApp("&shared=team");
+      $('.claim[data-cid="a"] .cresolve').click(); await frames();
+      eq(srv.events.length, 1, "one event logged");
+      eq(srv.events[0].type, "resolved", "event type is resolved");
+      eq(srv.events[0].threadWhos, ["u-alex"], "targets the thread author, not self");
     } finally { delete window.__acFakeShared; await loadApp(); }
   },
 };

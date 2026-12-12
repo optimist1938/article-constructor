@@ -48,6 +48,17 @@ let held = false;
 const draftKey = () => "shared-draft:" + name;
 
 export const sharedActive = () => !!B;
+export const sharedMapName = () => name;
+export const putNotifySub = (who, data) => B?.putNotifySub?.(who, data)?.catch?.(() => {}) || Promise.resolve();
+export const putNotifyEvent = (id, data) => B?.putNotifyEvent?.(id, data)?.catch?.(() => {}) || Promise.resolve();
+export async function signInWithGoogle() {
+  const url = f => `https://www.gstatic.com/firebasejs/${FIREBASE}/${f}`;
+  const [{ initializeApp, getApps }, A] = await Promise.all([import(url("firebase-app.js")), import(url("firebase-auth.js"))]);
+  const app = getApps().find(x => x.name === "ac-auth") || initializeApp(CONFIG, "ac-auth");
+  const auth = A.getAuth(app);
+  const res = await A.signInWithPopup(auth, new A.GoogleAuthProvider());
+  return { email: res.user.email || "", name: res.user.displayName || "", uid: res.user.uid || "" };
+}
 
 // Open the shared map `n`. Returns the map, with this browser's unsaved changes from last time merged in.
 // `opts.busy()`: true while a change from others must wait (a drawing is open). `opts.status(s)`: "saved", "saving",
@@ -236,5 +247,7 @@ async function firebase(n) {
       for (let i = 1; i < parts; i++) await F.setDoc(file(id + "~" + i), { d: d.slice(i * PART, (i + 1) * PART) });
       await F.setDoc(file(id), { type: blob.type || "application/octet-stream", parts, d: d.slice(0, PART) });
     },
+    putNotifySub: (who, data) => F.setDoc(F.doc(fs, `maps/${n}/notify_subs/${who}`), data),
+    putNotifyEvent: (id, data) => F.setDoc(F.doc(fs, `maps/${n}/notify_events/${id}`), data),
   };
 }

@@ -16,6 +16,7 @@ import { newDrawing, drawingPainted } from "./draw.js";
 import { deleteSection, addSubsection } from "../ui/panels.js";
 import { els, select, focusField, paintRail, paintDial, paintQueue } from "../ui/render.js";
 import { me, isMe, setMyName } from "../storage/me.js";
+import { recordThreadEvent } from "../storage/notify.js";
 import { same } from "../state/merge.js";
 
 // Claims whose detail fields (where / what would fix it) are open for editing. View state, not saved.
@@ -23,6 +24,7 @@ import { same } from "../state/merge.js";
 // The claim's `note` is its comment, and `replies` the replies to it: a bubble under the card, shown whenever it is
 // not empty (see commentBox).
 const openDetails = new Set();
+const expandedResolved = new Set();
 
 export function paintMain(focusClaim) {
   const S = store.S, sec = secById(S, store.sel);
@@ -37,7 +39,7 @@ export function paintMain(focusClaim) {
   const structure = commentBox(sec, { id: "scm-" + sec.id, label: "Comment on the structure",
     placeholder: sec.doubt ? "Why unsure?" : "Comment on the structure",
     title: "Comment on the structure: should this be a section of its own, merged, moved? (@ mentions a section or a paper)",
-    after: () => { paintRail(); paintQueue(); }, sections: "first" });
+    after: () => { paintRail(); paintQueue(); }, sections: "first", sec });
 
   const kindSel = h("select", { id: "kind-" + sec.id, "aria-label": "Section kind", onchange: e => act(() => { sec.kind = e.target.value; }) },
     ...Object.entries(KINDS).map(([k, v]) => h("option", { value: k, selected: k === sec.kind }, v)));
@@ -99,7 +101,7 @@ function claimCard(sec, c, i) {
   const external = c.from.map(id => claimRef(S, id)).filter(r => r && r.sec !== sec);
   const open = openDetails.has(c.id);
   const comment = commentBox(c, { id: "cm-" + c.id, label: "Comment on this claim", placeholder: "Comment",
-    title: "Comment: what bothers you about this claim (@ mentions a paper or a section)", after: () => { paintQueue(); drawArrows(); } });
+    title: "Comment: what bothers you about this claim (@ mentions a paper or a section)", after: () => { paintQueue(); drawArrows(); }, sec, claim: c });
   const openIt = focusKey => { openDetails.add(c.id); paintMain(); requestAnimationFrame(() => document.getElementById(focusKey + "-" + c.id)?.focus()); };
   return h("article", { class: "claim", "data-cid": c.id,
       onmouseenter: () => drawArrows(c.id), onmouseleave: () => drawArrows() },
@@ -131,8 +133,9 @@ function claimCard(sec, c, i) {
 // A table's own status and its comment. The status is optional (`mark`): none → backed → shaky → missing → question
 // → none. It colours the card like a claim's, but a table is still not counted with the claims.
 function figMeta(c, what) {
+  const sec = store.S.sections.find(x => x.claims.includes(c));
   const comment = commentBox(c, { id: "cm-" + c.id, label: `Comment on this ${what}`, placeholder: "Comment",
-    title: `Comment on this ${what} (@ mentions a paper or a section)`, after: () => drawArrows() });
+    title: `Comment on this ${what} (@ mentions a paper or a section)`, after: () => drawArrows(), sec, claim: c });
   const marks = [undefined, ...STATUS], next = marks[(marks.indexOf(c.mark) + 1) % marks.length];
   const stat = h("button", { class: "stat" + (c.mark ? "" : " none"), "data-s": c.mark || null,
     title: `Mark this ${what}: ${c.mark ? SNAME[c.mark] : "no status"} → ${next ? SNAME[next] : "no status"}`,
@@ -280,15 +283,35 @@ function toggleDoubt(sec) {
     if (add && !add.hidden) add.click(); else document.getElementById("scm-" + sec.id)?.focus();
   });
 }
-function commentBox(o, { id, label, placeholder, title, after, sections = true }) {
+function commentBox(o, { id, label, placeholder, title, after, sections = true, sec, claim }) {
   const has = e => !!(e.note || "").trim();
-  const list = h("div", { class: "cthread" });
-  const box = h("div", { class: "comment", hidden: !has(o) }, list);
+  const isRes = () => !!o.resolved && has(o);
+  const isExp = () => expandedResolved.has(id);
+  const list = h("div", { class: "cthread", hidden: isRes() && !isExp() });
+  const box = h("div", { class: "comment" + (isRes() ? " resolved" + (isExp() ? " open" : "") : ""), hidden: !has(o) });
   const add = h("button", { class: "from more cadd", hidden: has(o), title,
     onclick: () => { add.hidden = true; box.hidden = false; drawArrows(); focusEntry(list.firstChild); } }, bubbleIcon(), "comment");
   const reply = h("button", { class: "creply", hidden: !has(o), title: "Reply to this comment",
     onclick: () => { const el = entry({ id: uid("r"), note: "" }, false); list.append(el); reply.hidden = true; drawArrows(); focusEntry(el); } }, "Reply");
-  box.append(reply);
+  const resolveBtn = h("button", { class: "cresolve", hidden: !has(o) || isRes(), title: "Mark this thread as resolved",
+    onclick: () => { act(() => { const m = me(); o.resolved = { name: m.name, who: m.who, time: new Date().toISOString() }; expandedResolved.delete(id); }); recordThreadEvent(sec || o, claim || null, o, "resolved"); } }, "✓ Resolve");
+  const actions = h("div", { class: "cactions", hidden: isRes() && !isExp() }, reply, resolveBtn);
+  const resBar = isRes() ? h("div", { class: "cresolved-bar" },
+    h("span", { class: "cresolved-txt" }, "✓ Resolved", o.resolved.name ? ` by ${o.resolved.name}` : "", o.resolved.time ? " · " : "", when(o.resolved.time)),
+    h("span", { class: "cresolved-btns" },
+      h("button", { class: "cshow", title: isExp() ? "Collapse resolved thread" : "Show resolved thread",
+        onclick: () => {
+          if (expandedResolved.has(id)) expandedResolved.delete(id); else expandedResolved.add(id);
+          const open = isExp();
+          box.classList.toggle("open", open);
+          list.hidden = !open; actions.hidden = !open;
+          drawArrows();
+          const b = box.querySelector(".cshow"); if (b) b.textContent = open ? "Hide" : `Show (${1 + (o.replies || []).length})`;
+        } }, isExp() ? "Hide" : `Show (${1 + (o.replies || []).length})`),
+      h("button", { class: "creopen", title: "Reopen this thread",
+        onclick: () => act(() => { delete o.resolved; expandedResolved.delete(id); }) }, "Reopen"))) : null;
+  if (resBar) box.append(resBar);
+  box.append(list, actions);
   // A new comment asks for your name first if this browser has none yet.
   const focusEntry = el => { const n = el.querySelector("input.cby-name"); (n && !n.value ? n : el._field).focus(); };
   const removeReply = e => { const k = (o.replies || []).indexOf(e); if (k >= 0) o.replies.splice(k, 1); if (o.replies && !o.replies.length) delete o.replies; };
@@ -299,7 +322,7 @@ function commentBox(o, { id, label, placeholder, title, after, sections = true }
     if (r.noteBy) o.noteBy = r.noteBy; else delete o.noteBy;
     if (!o.replies.length) delete o.replies;
   };
-  const clearHead = () => { o.note = ""; delete o.noteRefs; delete o.noteBy; };
+  const clearHead = () => { o.note = ""; delete o.noteRefs; delete o.noteBy; delete o.resolved; expandedResolved.delete(id); };
   const sign = e => { const m = me(); e.noteBy = { name: m.name, who: m.who, time: new Date().toISOString() }; };
 
   function byline(e, field) {
@@ -321,7 +344,9 @@ function commentBox(o, { id, label, placeholder, title, after, sections = true }
         if (!was && has(e) && !e.noteBy) { sign(e); const b = byline(e, field); if (b) by.replaceWith(b); by = b || by; }
         if (!head && has(e) && !(o.replies || []).includes(e)) (o.replies ||= []).push(e);
         reply.hidden = !has(o) || [...list.children].some(x => !has(x._e));
+        resolveBtn.hidden = !has(o) || isRes();
         changed(); after();
+        if (has(e)) recordThreadEvent(sec || o, claim || null, o, head ? "comment" : "reply");
       },
       onkeydown: ev => {
         if (ev.defaultPrevented) return;

@@ -12,7 +12,7 @@
 
 import { secById, normalizeRows, syncLinks } from "./model.js";
 
-export const store = { S: null, sel: null, gapScope: "sec", linkFor: null, pendingDelete: null };
+export const store = { S: null, sel: null, gapScope: "sec", linkFor: null, pendingDelete: null, showResolved: false };
 
 const UNDO_MAX = 100;
 const undoStack = [], redoStack = [];

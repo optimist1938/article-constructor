@@ -15,9 +15,10 @@ import { exportText, fileNameFor, download, pickFile, outlineText } from "./stor
 import { mapParam, fetchMapText } from "./storage/url.js";
 import { packBlobs, unpackBlobs, sweepBlobs } from "./storage/blobs.js";
 import { me, setMyName } from "./storage/me.js";
-import { sharedName, openShared, sharedChanged, leaveShared, sharedActive, sharedBadge } from "./storage/shared.js";
+import { sharedName, openShared, sharedChanged, leaveShared, sharedActive, sharedBadge, signInWithGoogle } from "./storage/shared.js";
+import { notifyPrefs, saveNotifyPrefs } from "./storage/notify.js";
 import { drawingIsOpen } from "./grid/draw.js";
-import { els, buildShell, renderAll } from "./ui/render.js";
+import { els, buildShell, renderAll, select } from "./ui/render.js";
 import { secById } from "./state/model.js";
 import "./ui/touchhold.js";
 
@@ -124,18 +125,43 @@ function outline() {
   try { navigator.clipboard.writeText(text).then(() => toast("Outline copied as Markdown"), fallback); } catch (e) { fallback(); }
 }
 function settings() {
+  const np = notifyPrefs();
   const name = h("input", { value: me().name, placeholder: "Your name", "aria-label": "Your name" });
   const key = h("input", { type: "password", autocomplete: "off", value: local.getPref("openalexKey", ""), placeholder: "optional", "aria-label": "Your OpenAlex API key" });
+  const email = h("input", { type: "email", value: np.email, placeholder: "you@gmail.com", "aria-label": "Gmail address for notifications" });
+  const onThread = h("input", { type: "checkbox", checked: np.onThread });
+  const onSection = h("input", { type: "checkbox", checked: np.onSection });
+  const cadence = h("select", { "aria-label": "Digest frequency" },
+    h("option", { value: "daily", selected: np.cadence === "daily" }, "Daily digest (1 short summary/day)"),
+    h("option", { value: "hourly", selected: np.cadence === "hourly" }, "Hourly digest (1 short summary/hour if active)"),
+    h("option", { value: "off", selected: np.cadence === "off" }, "Off (no emails)"));
+  let googleUid = np.googleUid || "";
+  const googleBtn = h("button", { type: "button", class: "btn", onclick: async () => {
+    try {
+      const u = await signInWithGoogle();
+      if (u.email) email.value = u.email;
+      if (u.name && !name.value.trim()) name.value = u.name;
+      googleUid = u.uid;
+      toast("Signed in as " + (u.email || u.name));
+    } catch (e) { toast("Google sign-in unavailable: " + (e.message || "check Firebase Auth settings")); }
+  } }, googleUid ? "Google connected" : "Sign in with Google");
   let close;
   close = dialog("Settings",
     h("label", { class: "setting" }, h("strong", {}, "Your name"), name,
       h("span", { class: "fine" }, "Shown on the claims, comments and replies you write, so others see who wrote what. Kept in this browser; changing it also changes it on what you wrote on this map.")),
+    h("div", { class: "setting" }, h("strong", {}, "Gmail notifications (shared maps)"),
+      h("div", { class: "row-actions" }, email, googleBtn),
+      h("label", { class: "ncheck" }, onThread, "Notify me when my thread is replied to or resolved"),
+      h("label", { class: "ncheck" }, onSection, "Notify me on new comments in sections I created"),
+      cadence,
+      h("span", { class: "fine" }, "Only high-signal events (comments & resolutions, never routine edits) are batched into one short, deduplicated digest with direct links.")),
     h("label", { class: "setting" }, h("strong", {}, "Your OpenAlex API key"), key,
       h("span", { class: "fine" }, "Paper details and suggestions come from OpenAlex. Without a key each visitor gets a small free daily allowance of title searches. A free key from openalex.org raises it. The key is stored only in this browser and sent only to OpenAlex with your own requests.")),
     h("div", { class: "row-actions" },
-      h("button", { class: "btn primary", onclick: () => {
+      h("button", { class: "btn primary", onclick: async () => {
         local.setPref("openalexKey", key.value.trim());
         const n = name.value.trim(); if (n !== me().name) act(() => setMyName(store.S, n));
+        await saveNotifyPrefs({ email: email.value.trim(), onThread: onThread.checked, onSection: onSection.checked, cadence: cadence.value, googleUid });
         close(); toast("Settings saved"); } }, "Save"),
       h("button", { class: "btn", onclick: () => { try { localStorage.removeItem(local.storePrefix + "oa-cache"); } catch (e) {} toast("Paper cache cleared"); } }, "Clear the paper cache")));
 }
@@ -174,8 +200,14 @@ async function start() {
 // The test page (tests/index.html) opens the app with ?store=test and drives it through this handle.
 if (local.storePrefix === "ac-test:") window.__ac = { store, act, undo, redo, load, migrate, exportText, importText, local, openMap, packBlobs, get mapId() { return mapId; } };
 function openHashSection() {
-  const id = decodeURIComponent(location.hash.slice(1));
-  if (id && store.S && secById(store.S, id)) { store.gapScope = "sec"; store.sel = id; renderAll(); }
+  const raw = decodeURIComponent(location.hash.slice(1));
+  if (!raw || !store.S) return;
+  if (raw.startsWith("sec=")) {
+    const p = new URLSearchParams(raw), sid = p.get("sec"), cid = p.get("claim");
+    if (sid && secById(store.S, sid)) { store.gapScope = "sec"; select(sid, cid || null); }
+    return;
+  }
+  if (secById(store.S, raw)) { store.gapScope = "sec"; store.sel = raw; renderAll(); }
 }
 addEventListener("hashchange", openHashSection);
 window.__acReady = start().catch(e => { console.error(e); addAndOpen(blankMap()); }).then(openHashSection);

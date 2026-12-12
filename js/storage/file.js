@@ -48,6 +48,7 @@ export function outlineText(S) {
       if (sec.purpose) out.push(`_Point:_ ${richMd(richOf(sec, "purposeHtml", "purpose"))}`);
       if (sec.doubt) out.push("_Unsure about this section._");
       thread(sec).forEach((e, k) => out.push(`_${k ? "Reply" : "Structure comment"}${by(e)}:_ ${e.note}`));
+      if (sec.resolved && (sec.note || "").trim()) out.push(`_Resolved${sec.resolved.name ? " by " + sec.resolved.name : ""}._`);
       for (const c of sec.claims) {
         if (c.link) continue;   // a subsection block: the subsection follows as its own heading
         if (c.fig === "table") {   // a table, as a Markdown table
@@ -58,6 +59,7 @@ export function outlineText(S) {
           if (c.view === "chart") out.push(`_Shown as a ${{ line: "line", dot: "dot" }[c.chart] || "bar"} chart._`, "");
           if (c.mark) out.push(`_Status: ${c.mark}._`, "");
           thread(c).forEach((e, k) => out.push(`_${k ? "Reply" : "Comment"}${by(e)}:_ ${e.note}`, ""));
+          if (c.resolved && (c.note || "").trim()) out.push(`_Resolved${c.resolved.name ? " by " + c.resolved.name : ""}._`, "");
           continue;
         }
         if (c.fig) {   // a photo or a drawing: its number and caption
@@ -73,6 +75,7 @@ export function outlineText(S) {
           out.push(`  - ${k ? "reply" : "comment"}${by(e)}: ${e.note}`);
           for (const r of e.noteRefs || []) out.push(`    - @${r.at}: ${r.meta ? `"${r.meta.title}", ` : ""}${r.src}`);
         });
+        if (c.resolved && (c.note || "").trim()) out.push(`  - resolved${c.resolved.name ? " by " + c.resolved.name : ""}`);
       }
       out.push("");
     }

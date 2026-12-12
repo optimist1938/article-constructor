@@ -79,6 +79,8 @@
         "noteRefs": { "$ref": "#/$defs/noteRefs" },
         "noteBy": { "$ref": "#/$defs/noteBy" },
         "replies": { "$ref": "#/$defs/replies" },
+        "resolved": { "$ref": "#/$defs/noteBy", "description": "Who resolved the comment thread, and when. Absent when the thread is open." },
+        "by": { "type": "object", "required": ["who"], "properties": { "name": { "type": "string" }, "who": { "type": "string", "minLength": 1 } }, "additionalProperties": false, "description": "Who created this section." },
         "claims": { "type": "array", "items": { "$ref": "#/$defs/claim" }, "description": "In reading order." }
       },
       "additionalProperties": false
@@ -119,7 +121,8 @@
         "note": { "type": "string", "description": "A comment on the claim: what bothers you about it. Shown as a bubble under the card and listed under Comments in the Gaps panel. May mention papers as \"@<at>\" (see noteRefs)." },
         "noteRefs": { "$ref": "#/$defs/noteRefs" },
         "noteBy": { "$ref": "#/$defs/noteBy" },
-        "replies": { "$ref": "#/$defs/replies" }
+        "replies": { "$ref": "#/$defs/replies" },
+        "resolved": { "$ref": "#/$defs/noteBy", "description": "Who resolved the comment thread, and when. Absent when the thread is open." }
       },
       "additionalProperties": false
     },

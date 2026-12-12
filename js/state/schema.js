@@ -53,9 +53,13 @@ export function validate(S) {
   const ids = new Set(), claimIds = new Set();
   // A comment's mentions and writer, and its replies (each with its own).
   const notes = (o, w) => {
+    const sig = (s, field) => {
+      if (s != null && !(s && typeof s.who === "string" && s.who && ["name", "time"].every(k => s[k] == null || typeof s[k] === "string")))
+        err.push(`${w}: ${field} should be { name, who, time }`);
+    };
     if (o.noteRefs != null && !(Array.isArray(o.noteRefs) && o.noteRefs.every(r => r && typeof r.src === "string" && typeof r.at === "string"))) err.push(`${w}: noteRefs should be a list of { src, at }`);
-    if (o.noteBy != null && !(o.noteBy && typeof o.noteBy.who === "string" && o.noteBy.who && ["name", "time"].every(k => o.noteBy[k] == null || typeof o.noteBy[k] === "string")))
-      err.push(`${w}: noteBy should be { name, who, time }`);
+    sig(o.noteBy, "noteBy");
+    sig(o.resolved, "resolved");
     if (o.replies == null) return;
     if (!Array.isArray(o.replies)) { err.push(`${w}: replies should be a list`); return; }
     o.replies.forEach((r, k) => {
@@ -70,6 +74,7 @@ export function validate(S) {
     if (!KINDS[sec.kind]) err.push(`${w}: kind should be one of ${Object.keys(KINDS).join(", ")}`);
     str(sec.title, `${w} title`);
     if (sec.note != null) str(sec.note, `${w} note`);
+    if (sec.by != null && !(sec.by && typeof sec.by.who === "string" && sec.by.who && (sec.by.name == null || typeof sec.by.name === "string"))) err.push(`${w}: by should be { name, who }`);
     notes(sec, w);
     if (!Array.isArray(sec.claims)) { err.push(`${w}: claims should be a list`); return; }
     sec.claims.forEach((c, j) => {

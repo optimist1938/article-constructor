@@ -102,7 +102,8 @@
 [data-skin="sketch"] .cfield{font-size:16px}
 [data-skin="sketch"] .cby,[data-skin="sketch"] .cauthors{font-size:14px}
 [data-skin="sketch"] .cby-name,[data-skin="sketch"] input.cby-name{font-weight:400}
-[data-skin="sketch"] .creply{font-size:15px}
+[data-skin="sketch"] .creply,[data-skin="sketch"] .cresolve{font-size:15px}
+[data-skin="sketch"] .cresolved-bar,[data-skin="sketch"] .cshow,[data-skin="sketch"] .creopen{font-size:14px}
 [data-skin="sketch"] .centry.reply{border-top:1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent)}
 [data-skin="sketch"] .cite[data-g]{border-color:var(--g)}
 [data-skin="sketch"] .palette{border:2px solid var(--ink);border-radius:var(--hand2);box-shadow:3px 4px 0 color-mix(in srgb, var(--ink) 14%, transparent)}
