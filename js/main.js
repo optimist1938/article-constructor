@@ -132,8 +132,8 @@ function settings() {
   const onThread = h("input", { type: "checkbox", checked: np.onThread });
   const onSection = h("input", { type: "checkbox", checked: np.onSection });
   const cadence = h("select", { "aria-label": "Digest frequency" },
-    h("option", { value: "daily", selected: np.cadence === "daily" }, "Daily digest (1 short summary/day)"),
-    h("option", { value: "hourly", selected: np.cadence === "hourly" }, "Hourly digest (1 short summary/hour if active)"),
+    h("option", { value: "daily", selected: np.cadence === "daily" }, "Daily digest (only if there are updates)"),
+    h("option", { value: "hourly", selected: np.cadence === "hourly" }, "Hourly digest (only if there are updates)"),
     h("option", { value: "off", selected: np.cadence === "off" }, "Off (no emails)"));
   let googleUid = np.googleUid || "";
   const googleBtn = h("button", { type: "button", class: "btn", onclick: async () => {
